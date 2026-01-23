@@ -8,6 +8,10 @@ See [the web page](https://uofa-cmput404.github.io/general/project.html) for a d
 
 Make a distributed social network!
 
+## Team Members: (Name-ccid-github)
+* Ayaan Mallick - mallick1 - AyaanMallick
+
+
 ## License
 
 * Choose an OSI approved license, name it here, and copy the license text to a file called `LICENSE`.

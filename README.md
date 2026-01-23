@@ -12,7 +12,7 @@ Make a distributed social network!
 * Ayaan Mallick - mallick1 - AyaanMallick
 * Jayesh Kumar Goyal - jgoyal - jayeshkumargoyal
 * Aditya Gupta - agupta11 - aditya-gupta05
-
+* Rehan Shanavas - rshanava - rehanshanavas
 
 ## License
 

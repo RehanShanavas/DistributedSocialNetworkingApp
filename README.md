@@ -10,6 +10,7 @@ Make a distributed social network!
 
 ## Team Members: (Name-ccid-github)
 * Ayaan Mallick - mallick1 - AyaanMallick
+* Jayesh Kumar Goyal - jgoyal - jayeshkumargoyal
 
 
 ## License

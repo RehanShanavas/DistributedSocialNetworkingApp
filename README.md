@@ -13,6 +13,7 @@ Make a distributed social network!
 * Jayesh Kumar Goyal - jgoyal - jayeshkumargoyal
 * Aditya Gupta - agupta11 - aditya-gupta05
 * Rehan Shanavas - rshanava - rehanshanavas
+* Tyler Steele - tbsteele - tsteele1
 
 ## License
 

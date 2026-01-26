@@ -14,6 +14,7 @@ Make a distributed social network!
 * Aditya Gupta - agupta11 - aditya-gupta05
 * Rehan Shanavas - rshanava - rehanshanavas
 * Tyler Steele - tbsteele - tsteele1
+* Yuqi Tian - ytian14 - tracy8848
 
 ## License
 

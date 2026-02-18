@@ -1,0 +1,13 @@
+<h2>Stream</h2>
+
+<a href="/create/">Create Entry</a>
+<hr>
+
+{% for e in entries %}
+  <h3>{{ e.title }}</h3>
+  <p>{{ e.content }}</p>
+  <small>{{ e.published }}</small>
+  <hr>
+{% empty %}
+  <p>No entries yet</p>
+{% endfor %}

@@ -1,0 +1,26 @@
+from django import forms
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from .models import Author
+
+def validate_github_url(value):
+    if value and not value.startswith("https://github.com/"):
+        raise ValidationError("Please enter a valid GitHub profile URL (https://github.com/username)")
+
+class SignUpForm(UserCreationForm):
+    display_name = forms.CharField(max_length=200)
+    github = forms.URLField(required=False, validators=[validate_github_url])
+    profile_image = forms.URLField(required=False)
+    description = forms.CharField(widget=forms.Textarea, required=False)
+
+    class Meta:
+        model = User
+        fields = ("username", "password1", "password2", "display_name", "github", "profile_image", "description")
+
+class AuthorEditForm(forms.ModelForm):
+    github = forms.URLField(required=False, validators=[validate_github_url])
+    
+    class Meta:
+        model = Author
+        fields = ("display_name", "github", "profile_image", "description")

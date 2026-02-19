@@ -60,3 +60,81 @@ body {
     height: 150px;
     padding: 10px;
 }
+
+
+
+
+
+
+
+/* ==========================
+   Profile Page
+   ========================== */
+
+.profile-container {
+    max-width: 700px;
+    margin: 0 auto;
+    padding: 24px;
+}
+
+.profile-header {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 20px;
+}
+
+/* Avatar */
+.profile-avatar {
+    width: 120px;
+    height: 120px;
+    flex-shrink: 0;
+}
+
+.profile-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+    border: 2px solid #ccc;
+}
+
+/* Name n stuff */
+.profile-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.profile-name {
+    margin: 0;
+    font-size: 1.8rem;
+}
+
+/* GitHub link */
+.github-link {
+    font-size: 0.85rem;
+    font-weight: normal;
+    text-decoration: none;
+    color: #623ed0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+}
+
+.github-link:hover {
+    text-decoration: underline;
+}
+
+.github-icon {
+    font-size: 1rem;
+}
+
+/* Description */
+.profile-description {
+    margin-top: 16px;
+    font-size: 1rem;
+    line-height: 1.5;
+    color: #444;
+}

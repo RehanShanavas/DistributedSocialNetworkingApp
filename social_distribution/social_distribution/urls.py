@@ -15,16 +15,36 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
+from django.shortcuts import render
 from django.urls import path, include
-from entries.views import create_entry, stream
+
+
+# ---- Temporary layout-only views ----
+def home(request):
+    return render(request, "main/home.html")
+
+def search(request):
+    return render(request, "main/search.html")
+
+def add_entry(request):
+    return render(request, "main/add_entry.html")
+
+def profile(request):
+    return render(request, "main/profile.html")
 
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
-    
-    # login/logout
-    path("", include("django.contrib.auth.urls")),
+    # Admin
+    path("admin/", admin.site.urls),
 
-    # pages
-    path("", stream, name="stream"),
-    path("create/", create_entry, name="create_entry"),]
+    # Auth (login, logout etc.)
+    path("accounts/", include("django.contrib.auth.urls")),
+
+    # Pages with left panel
+    path("", home, name="home"),
+
+    path("home/", home, name="home"),
+    path("search/", search, name="search"),
+    path("add/", add_entry, name="add_entry"),
+    path("profile/", profile, name="profile"),
+]

@@ -1,18 +1,32 @@
 {% extends "main/base.html" %}
 
-{% block title %}Sign up{% endblock %}
+{% block title %}Sign Up{% endblock %}
 
 {% block content %}
-<h1>Sign up</h1>
+<div class="auth-wrapper">
+  <div class="auth-card">
+    <div class="auth-header">
+      <h1 class="auth-logo">ROYALBLUE</h1>
+      <p class="auth-subtitle">Create your account</p>
+    </div>
 
-<form method="post">
-  {% csrf_token %}
-  {{ form.as_p }}
-  <button type="submit">Create account</button>
-</form>
+    <form method="post" class="auth-form">
+      {% csrf_token %}
+      {% for field in form %}
+        <div class="auth-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}
+            <span class="auth-error">{{ field.errors.0 }}</span>
+          {% endif %}
+        </div>
+      {% endfor %}
+      <button type="submit" class="auth-btn">Create account</button>
+    </form>
 
-<p>
-  Already have an account?
-  <a href="{% url 'login' %}">Login</a>
-</p>
+    <p class="auth-switch">
+      Already have an account? <a href="{% url 'login' %}">Login</a>
+    </p>
+  </div>
+</div>
 {% endblock %}

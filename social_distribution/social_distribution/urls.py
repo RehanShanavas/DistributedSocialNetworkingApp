@@ -3,6 +3,7 @@ from django.contrib.auth import logout as auth_logout
 from django.shortcuts import render, redirect
 from django.urls import path, include
 
+from entries.views import entry_create, entry_edit, entry_delete, entry_detail
 
 def home(request):
     return render(request, "main/home.html")
@@ -28,6 +29,9 @@ urlpatterns = [
     path("", home, name="home"),
     path("home/", home, name="home"),
     path("search/", search, name="search"),
-    path("add/", add_entry, name="add_entry"),
+    path("add/", entry_create, name="add_entry"),
     path("profile/", profile, name="profile"),
+    path("entries/<uuid:serial>/", entry_detail, name="entry_detail"),
+    path("entries/<uuid:serial>/edit/", entry_edit, name="entry_edit"),
+    path("entries/<uuid:serial>/delete/", entry_delete, name="entry_delete"),
 ]

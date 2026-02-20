@@ -1,0 +1,36 @@
+{% extends "main/base.html" %}
+{% block title %}{{ entry.title }}{% endblock %}
+{% block content %}
+<a href="{% url 'home' %}" class="back-link">← Back</a>
+<div class="post-frame">
+  <h2>{{ entry.title }}</h2>
+  <p class="post-meta">{{ entry.author.display_name }} · {{ entry.published|date:"M d, Y H:i" }} · {{ entry.visibility }}</p>
+
+  {% if entry.description %}
+  <p class="post-desc">{{ entry.description }}</p>
+  <hr>
+  {% endif %}
+
+  {% if entry.content_type == "text/plain" %}
+  <pre class="post-content-plain">{{ entry.content }}</pre>
+
+  {% elif entry.content_type == "text/markdown" %}
+  <div id="md-output"></div>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script>
+    document.getElementById('md-output').innerHTML =
+            marked.parse(`{{ entry.content|escapejs }}`);
+  </script>
+
+  {% elif "image/" in entry.content_type %}
+  <img src="data:{{ entry.content_type }},{{ entry.content }}" class="post-image" alt="{{ entry.title }}">
+  {% endif %}
+
+  {% if entry.author.user == request.user %}
+  <div class="post-actions">
+    <a href="{% url 'entry_edit' entry.serial %}">Edit</a>
+    <a href="{% url 'entry_delete' entry.serial %}" class="delete-link">Delete</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

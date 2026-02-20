@@ -57,7 +57,13 @@
     {% for e in public_entries %}
         <div class="post-frame">
             <h3>{{ e.title }}</h3>
+            {% if "image/" in e.content_type %}
+            <img src="data:{{ e.content_type }},{{ e.content }}" style="max-width:100%; border-radius:6px;" alt="{{ e.title }}">
+            {% elif e.content_type == "text/markdown" %}
+            <div class="md-output" data-content="{{ e.content|escapejs }}"></div>
+            {% else %}
             <p>{{ e.content }}</p>
+            {% endif %}
             <small>Updated: {{ e.updated }}</small>
         </div>
     {% empty %}
@@ -65,4 +71,10 @@
     {% endfor %}
 
 </div>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script>
+    document.querySelectorAll('.md-output').forEach(function(el) {
+        el.innerHTML = marked.parse(el.dataset.content);
+    });
+</script>
 {% endblock %}

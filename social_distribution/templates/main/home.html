@@ -1,13 +1,26 @@
 {% extends "main/base.html" %}
-
 {% block title %}Home{% endblock %}
-
 {% block content %}
 <h1>Home</h1>
-
 <div class="feed">
-    <div class="post-frame">Post</div>
-    <div class="post-frame">Post</div>
-    <div class="post-frame">Post</div>
+    {% for entry in entries %}
+    <div class="post-frame">
+        <div class="post-header">
+            <a href="{% url 'entry_detail' entry.serial %}"><strong>{{ entry.title }}</strong></a>
+            <span class="post-meta">{{ entry.visibility }} · {{ entry.published|date:"M d, Y" }}</span>
+        </div>
+        {% if entry.description %}
+        <p class="post-desc">{{ entry.description }}</p>
+        {% endif %}
+        <div class="post-actions">
+            <a href="{% url 'entry_edit' entry.serial %}">Edit</a>
+            <a href="{% url 'entry_delete' entry.serial %}" class="delete-link">Delete</a>
+        </div>
+    </div>
+    {% empty %}
+    <div class="post-frame">
+        No posts yet. <a href="{% url 'add_entry' %}">Create your first one.</a>
+    </div>
+    {% endfor %}
 </div>
 {% endblock %}

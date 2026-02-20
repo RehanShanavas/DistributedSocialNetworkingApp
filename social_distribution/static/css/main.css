@@ -138,3 +138,94 @@ body {
     line-height: 1.5;
     color: #444;
 }
+
+/* Forms */
+.form-group {
+    margin-bottom: 14px;
+}
+.form-label {
+    display: block;
+    font-weight: bold;
+    margin-bottom: 4px;
+    font-size: 14px;
+}
+.form-input {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 14px;
+    box-sizing: border-box;
+}
+.form-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+}
+.btn-primary {
+    background: #111;
+    color: white;
+    border: none;
+    padding: 9px 20px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+.btn-primary:hover { background: #333; }
+.btn-danger {
+    background: #c0392b;
+    color: white;
+    border: none;
+    padding: 9px 20px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+.btn-cancel {
+    color: #555;
+    padding: 9px 10px;
+    text-decoration: none;
+}
+
+/* Post cards */
+.post-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 6px;
+}
+.post-meta {
+    font-size: 12px;
+    color: #888;
+}
+.post-desc {
+    color: #555;
+    font-size: 14px;
+    margin: 6px 0;
+}
+.post-actions {
+    margin-top: 12px;
+    display: flex;
+    gap: 14px;
+    font-size: 14px;
+}
+.post-actions a { color: #333; text-decoration: none; }
+.delete-link { color: #c0392b !important; }
+
+/* Detail page */
+.back-link {
+    display: inline-block;
+    margin-bottom: 16px;
+    color: #333;
+    text-decoration: none;
+    font-size: 14px;
+}
+.post-content-plain {
+    white-space: pre-wrap;
+    font-family: inherit;
+    background: #f9f9f9;
+    padding: 12px;
+    border-radius: 4px;
+}
+.post-image {
+    max-width: 100%;
+    border-radius: 6px;
+}

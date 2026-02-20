@@ -1,0 +1,15 @@
+{% extends "main/base.html" %}
+{% block title %}Delete Post{% endblock %}
+{% block content %}
+<div class="post-frame">
+  <h2>Delete "{{ entry.title }}"?</h2>
+  <p>This cannot be undone.</p>
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-actions">
+      <button type="submit" class="btn-danger">Yes, Delete</button>
+      <a href="{% url 'home' %}" class="btn-cancel">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

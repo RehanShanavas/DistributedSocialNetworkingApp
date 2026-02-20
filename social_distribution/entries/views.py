@@ -1,13 +1,13 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.http import JsonResponse
 from authors.models import Author
-from .models import Entry
-from .forms import EntryForm
+from .models import Entry, Like, Comment
+from .forms import EntryForm, CommentForm
 
 @login_required
 def entry_list(request):
-    """Shows all non-deleted entries by the logged-in author."""
     author = get_object_or_404(Author, user=request.user)
     entries = Entry.objects.filter(author=author).exclude(visibility="DELETED").order_by("-published")
     return render(request, "main/home.html", {"entries": entries})
@@ -35,7 +35,7 @@ def entry_edit(request, serial):
         form = EntryForm(request.POST, instance=entry)
         if form.is_valid():
             form.save()
-            return redirect("home")
+            return redirect("entry_detail", serial=serial)
     else:
         form = EntryForm(instance=entry)
     return render(request, "main/add_entry.html", {"form": form, "editing": True, "entry": entry})
@@ -48,7 +48,7 @@ def entry_delete(request, serial):
     if request.method == "POST":
         entry.visibility = "DELETED"
         entry.save()
-        return redirect("entry_list")
+        return redirect("home")
     return render(request, "main/entry_confirm_delete.html", {"entry": entry})
 
 @login_required
@@ -56,4 +56,44 @@ def entry_detail(request, serial):
     entry = get_object_or_404(Entry, serial=serial)
     if entry.visibility == "DELETED":
         raise PermissionDenied
-    return render(request, "main/entry_detail.html", {"entry": entry})
+    author = get_object_or_404(Author, user=request.user)
+    is_author = (entry.author == author)
+    has_liked = Like.objects.filter(entry=entry, author=author).exists()
+    like_count = entry.likes.count()
+    comments = entry.comments.order_by('-published')
+    comment_form = CommentForm()
+    return render(request, "main/entry_detail.html", {
+        "entry": entry,
+        "is_author": is_author,
+        "has_liked": has_liked,
+        "like_count": like_count,
+        "comments": comments,
+        "comment_form": comment_form,
+    })
+
+@login_required
+def entry_like(request, serial):
+    if request.method == "POST":
+        entry = get_object_or_404(Entry, serial=serial)
+        author = get_object_or_404(Author, user=request.user)
+        like, created = Like.objects.get_or_create(entry=entry, author=author)
+        if not created:
+            like.delete()
+            liked = False
+        else:
+            liked = True
+        return JsonResponse({"liked": liked, "count": entry.likes.count()})
+    raise PermissionDenied
+
+@login_required
+def entry_comment(request, serial):
+    entry = get_object_or_404(Entry, serial=serial)
+    author = get_object_or_404(Author, user=request.user)
+    if request.method == "POST":
+        form = CommentForm(request.POST)
+        if form.is_valid():
+            comment = form.save(commit=False)
+            comment.entry = entry
+            comment.author = author
+            comment.save()
+    return redirect("entry_detail", serial=serial)

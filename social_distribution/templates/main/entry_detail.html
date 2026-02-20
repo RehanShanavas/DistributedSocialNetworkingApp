@@ -2,35 +2,95 @@
 {% block title %}{{ entry.title }}{% endblock %}
 {% block content %}
 <a href="{% url 'home' %}" class="back-link">← Back</a>
+
 <div class="post-frame">
-  <h2>{{ entry.title }}</h2>
-  <p class="post-meta">{{ entry.author.display_name }} · {{ entry.published|date:"M d, Y H:i" }} · {{ entry.visibility }}</p>
+  <div class="post-header">
+    <h2>{{ entry.title }}</h2>
+    <span class="post-meta">{{ entry.author.display_name }} · {{ entry.published|date:"M d, Y H:i" }} · {{ entry.visibility }}</span>
+  </div>
 
   {% if entry.description %}
   <p class="post-desc">{{ entry.description }}</p>
   <hr>
   {% endif %}
 
-  {% if entry.content_type == "text/plain" %}
-  <pre class="post-content-plain">{{ entry.content }}</pre>
-
-  {% elif entry.content_type == "text/markdown" %}
-  <div id="md-output"></div>
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <script>
-    document.getElementById('md-output').innerHTML =
-            marked.parse(`{{ entry.content|escapejs }}`);
-  </script>
-
-  {% elif "image/" in entry.content_type %}
+  <!-- Content -->
+  {% if "image/" in entry.content_type %}
   <img src="data:{{ entry.content_type }},{{ entry.content }}" class="post-image" alt="{{ entry.title }}">
+  {% elif entry.content_type == "text/markdown" %}
+  <div class="md-output" data-content="{{ entry.content|escapejs }}"></div>
+  {% else %}
+  <pre class="post-content-plain">{{ entry.content }}</pre>
   {% endif %}
 
-  {% if entry.author.user == request.user %}
-  <div class="post-actions">
+  <!-- Like button -->
+  <div class="post-stats" style="margin-top:16px;">
+    <button class="like-btn {% if has_liked %}liked{% endif %}"
+            data-serial="{{ entry.serial }}"
+            data-liked="{{ has_liked|yesno:'true,false' }}">
+      ♥ <span class="like-count">{{ like_count }}</span>
+    </button>
+    &nbsp;·&nbsp; 💬 {{ comments.count }} comments
+  </div>
+
+  <!-- Author controls -->
+  {% if is_author %}
+  <div class="post-actions" style="margin-top:12px;">
     <a href="{% url 'entry_edit' entry.serial %}">Edit</a>
     <a href="{% url 'entry_delete' entry.serial %}" class="delete-link">Delete</a>
   </div>
   {% endif %}
 </div>
+
+<!-- Comments -->
+<div style="margin-top:24px;">
+  <h3>Comments ({{ comments.count }})</h3>
+
+  <!-- Comment form -->
+  <div class="post-frame" style="margin-bottom:16px;">
+    <form method="post" action="{% url 'entry_comment' entry.serial %}">
+      {% csrf_token %}
+      {{ comment_form.content }}
+      <div class="form-actions" style="margin-top:8px;">
+        <button type="submit" class="btn-primary">Post Comment</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Comment list -->
+  {% for comment in comments %}
+  <div class="post-frame comment-frame">
+    <div class="post-header">
+      <strong>{{ comment.author.display_name }}</strong>
+      <span class="post-meta">{{ comment.published|date:"M d, Y H:i" }}</span>
+    </div>
+    <p style="margin:6px 0 0;">{{ comment.content }}</p>
+  </div>
+  {% empty %}
+  <p style="color:#888;">No comments yet. Be the first!</p>
+  {% endfor %}
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script>
+  // Markdown render
+  document.querySelectorAll('.md-output').forEach(function(el) {
+    el.innerHTML = marked.parse(el.dataset.content);
+  });
+
+  // Like toggle (AJAX)
+  document.querySelector('.like-btn').addEventListener('click', function() {
+    const btn = this;
+    const serial = btn.dataset.serial;
+    fetch(`/entries/${serial}/like/`, {
+      method: 'POST',
+      headers: {'X-CSRFToken': '{{ csrf_token }}'},
+    })
+            .then(r => r.json())
+            .then(data => {
+              btn.querySelector('.like-count').textContent = data.count;
+              btn.classList.toggle('liked', data.liked);
+            });
+  });
+</script>
 {% endblock %}

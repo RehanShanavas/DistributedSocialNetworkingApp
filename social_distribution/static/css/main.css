@@ -229,3 +229,29 @@ body {
     max-width: 100%;
     border-radius: 6px;
 }
+
+
+/* Like button */
+.like-btn {
+    background: none;
+    border: 1px solid #ccc;
+    border-radius: 20px;
+    padding: 4px 14px;
+    cursor: pointer;
+    font-size: 14px;
+    color: #555;
+}
+.like-btn:hover { border-color: #e74c3c; color: #e74c3c; }
+.like-btn.liked { border-color: #e74c3c; color: #e74c3c; background: #fdf0f0; }
+
+/* Post stats line */
+.post-stats {
+    font-size: 13px;
+    color: #888;
+    margin-top: 10px;
+}
+
+/* Comment cards (slightly smaller than posts) */
+.comment-frame {
+    padding: 14px 20px;
+}

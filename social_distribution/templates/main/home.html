@@ -12,10 +12,15 @@
         {% if entry.description %}
         <p class="post-desc">{{ entry.description }}</p>
         {% endif %}
+        <div class="post-stats">
+            ♥ {{ entry.likes.count }} &nbsp;·&nbsp; 💬 {{ entry.comments.count }}
+        </div>
+        {% if entry.author.user == request.user %}
         <div class="post-actions">
             <a href="{% url 'entry_edit' entry.serial %}">Edit</a>
             <a href="{% url 'entry_delete' entry.serial %}" class="delete-link">Delete</a>
         </div>
+        {% endif %}
     </div>
     {% empty %}
     <div class="post-frame">

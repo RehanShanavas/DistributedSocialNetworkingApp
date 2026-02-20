@@ -1,6 +1,7 @@
 from django.db import models
 from authors.models import Author
 import uuid
+from django.contrib.auth.models import User
 
 class Entry(models.Model):
     VISIBILITY_CHOICES = [
@@ -27,3 +28,20 @@ class Entry(models.Model):
 
     def fqid(self):
         return f"http://localhost:8000/api/authors/{self.author.serial}/entries/{self.serial}"
+
+class Like(models.Model):
+    entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name='likes')
+    author = models.ForeignKey(Author, on_delete=models.CASCADE)
+
+    class Meta:
+        unique_together = ('entry', 'author')  # prevents duplicate likes
+
+
+class Comment(models.Model):
+    entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name='comments')
+    author = models.ForeignKey(Author, on_delete=models.CASCADE)
+    content = models.TextField()
+    published = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-published']  # newest first by default

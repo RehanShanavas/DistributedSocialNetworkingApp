@@ -73,19 +73,30 @@
     <h2 style="margin-top: 30px;">Public entries</h2>
 
     {% for e in public_entries %}
-        <div class="post-frame">
-            <h3>{{ e.title }}</h3>
-            {% if "image/" in e.content_type %}
-            <img src="data:{{ e.content_type }},{{ e.content }}" style="max-width:100%; border-radius:6px;" alt="{{ e.title }}">
-            {% elif e.content_type == "text/markdown" %}
-            <div class="md-output" data-content="{{ e.content|escapejs }}"></div>
-            {% else %}
-            <p>{{ e.content }}</p>
-            {% endif %}
-            <small>Updated: {{ e.updated }}</small>
+    <div class="post-frame">
+        <div class="post-header">
+            <a href="{% url 'entry_detail' e.serial %}"><h3 style="margin:0;">{{ e.title }}</h3></a>
+            <span class="post-meta">{{ e.updated|date:"M d, Y" }}</span>
         </div>
+        {% if "image/" in e.content_type %}
+        <img src="data:{{ e.content_type }},{{ e.content }}" style="max-width:100%; border-radius:6px;" alt="{{ e.title }}">
+        {% elif e.content_type == "text/markdown" %}
+        <div class="md-output" data-content="{{ e.content|escapejs }}"></div>
+        {% else %}
+        <p>{{ e.content }}</p>
+        {% endif %}
+        <div class="post-stats">
+            ♥ {{ e.likes.count }} &nbsp;·&nbsp; 💬 {{ e.comments.count }}
+        </div>
+        {% if user.is_authenticated and user.author.serial == author.serial %}
+        <div class="post-actions">
+            <a href="{% url 'entry_edit' e.serial %}">Edit</a>
+            <a href="{% url 'entry_delete' e.serial %}" class="delete-link">Delete</a>
+        </div>
+        {% endif %}
+    </div>
     {% empty %}
-        <p>No public entries yet.</p>
+    <p>No public entries yet.</p>
     {% endfor %}
 
 </div>

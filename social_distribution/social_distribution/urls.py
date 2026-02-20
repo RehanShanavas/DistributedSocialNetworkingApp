@@ -4,7 +4,7 @@ from django.shortcuts import render, redirect
 from django.urls import path, include
 from authors.views import search_view
 
-from entries.views import entry_create, entry_edit, entry_delete, entry_detail
+from entries.views import entry_create, entry_edit, entry_delete, entry_detail, entry_like, entry_comment
 
 def home(request):
     return render(request, "main/home.html")
@@ -35,4 +35,7 @@ urlpatterns = [
     path("entries/<uuid:serial>/", entry_detail, name="entry_detail"),
     path("entries/<uuid:serial>/edit/", entry_edit, name="entry_edit"),
     path("entries/<uuid:serial>/delete/", entry_delete, name="entry_delete"),
-    path("social/", include(("social.urls", "social"), namespace="social"))]
+    path("social/", include(("social.urls", "social"), namespace="social")),
+    path("entries/<uuid:serial>/like/", entry_like, name="entry_like"),
+    path("entries/<uuid:serial>/comment/", entry_comment, name="entry_comment"),
+]

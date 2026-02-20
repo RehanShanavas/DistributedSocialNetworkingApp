@@ -1,0 +1,19 @@
+{% extends "main/base.html" %}
+
+{% block title %}Follow Requests{% endblock %}
+
+{% block content %}
+<h1>Follow Requests</h1>
+
+{% for r in requests %}
+    <div class="user-frame">
+        {{ r.actor.display_name }}
+
+        <a href="{% url 'social:approve_follow' r.id %}">Approve</a>
+        <a href="{% url 'social:reject_follow' r.id %}">Reject</a>
+    </div>
+{% empty %}
+    <p>No follow requests</p>
+{% endfor %}
+
+{% endblock %}

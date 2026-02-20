@@ -5,10 +5,25 @@
 {% block content %}
 <h1>Search</h1>
 
-<input class="search-bar" type="text" placeholder="Search users...">
+<form method="get">
+    <input
+        class="search-bar"
+        type="text"
+        name="q"
+        value="{{ query }}"
+        placeholder="Search users..."
+    >
+</form>
 
 <div class="user-results">
-    <div class="user-frame">User</div>
-    <div class="user-frame">User</div>
+{% for u in users %}
+    <a href="{% url 'authors:public_profile' u.serial %}">
+        <div class="user-frame">
+            {{ u.display_name }}
+        </div>
+    </a>
+{% empty %}
+    <p>No users found</p>
+{% endfor %}
 </div>
 {% endblock %}

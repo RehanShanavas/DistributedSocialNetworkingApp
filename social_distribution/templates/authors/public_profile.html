@@ -32,13 +32,31 @@
                     GITHUB
                 </a>
             {% endif %}
-
-            {% if user.is_authenticated and user.author.serial == author.serial %}
+            
+            {% if is_me %}
                 <a href="{% url 'authors:edit_profile' %}"
                    class="edit-profile-link">
                     Edit profile
                 </a>
             {% endif %}
+
+            <!-- =====================
+                 Follow / Unfollow (other profile only)
+                 ===================== -->
+            {% if not is_me %}
+                {% if is_following %}
+                    <a href="{% url 'social:unfollow' author.serial %}"
+                       class="edit-profile-link">
+                        Unfollow
+                    </a>
+                {% else %}
+                    <a href="{% url 'social:follow' author.serial %}"
+                       class="edit-profile-link">
+                        Follow
+                    </a>
+                {% endif %}
+            {% endif %}
+            
         </div>
     </div>
 

@@ -1,0 +1,16 @@
+from django.urls import path
+from .views import *
+
+urlpatterns = [
+    path("follow/<uuid:author_serial>/", send_follow_request, name="follow"),
+    path("unfollow/<uuid:author_serial>/", unfollow, name="unfollow"),
+
+   
+    path("requests/", follow_requests_view, name="follow_requests"),
+    path("approve/<uuid:follow_id>/", approve_follow, name="approve_follow"),
+    path("reject/<uuid:follow_id>/", reject_follow, name="reject_follow"),
+    path("cancel/<uuid:author_serial>/", cancel_request, name="cancel_follow"),
+
+    path("followers/", followers_view, name="followers"),
+    path("following/", following_view, name="following"),
+]

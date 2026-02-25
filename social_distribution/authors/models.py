@@ -15,6 +15,9 @@ class Author(models.Model):
     profile_image = models.URLField(blank=True)
     description = models.TextField(blank=True)
 
+    def __str__(self):
+        return self.display_name
+
     def fqid(self):
         return f"http://localhost:8000/api/authors/{self.serial}"
 

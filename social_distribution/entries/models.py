@@ -1,7 +1,9 @@
-from django.db import models
-from authors.models import Author
 import uuid
+
+from authors.models import Author
 from django.contrib.auth.models import User
+from django.db import models
+
 
 class Entry(models.Model):
     VISIBILITY_CHOICES = [
@@ -28,6 +30,9 @@ class Entry(models.Model):
 
     def fqid(self):
         return f"http://localhost:8000/api/authors/{self.author.serial}/entries/{self.serial}"
+
+    def __str__(self):
+        return f"{self.author}: {self.title}"
 
 class Like(models.Model):
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name='likes')

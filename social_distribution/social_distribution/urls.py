@@ -1,10 +1,13 @@
+from authors.forms import LoginForm
+from authors.views import search_view
 from django.contrib import admin
 from django.contrib.auth import logout as auth_logout
-from django.shortcuts import render, redirect
-from django.urls import path, include
-from authors.views import search_view
+from django.contrib.auth.views import LoginView
+from django.shortcuts import redirect, render
+from django.urls import include, path
+from entries.views import (entry_comment, entry_create, entry_delete,
+                           entry_detail, entry_edit, entry_like)
 
-from entries.views import entry_create, entry_edit, entry_delete, entry_detail, entry_like, entry_comment
 
 def home(request):
     return render(request, "main/home.html")
@@ -22,10 +25,16 @@ def logout_view(request):
     auth_logout(request)
     return redirect("/accounts/login/")
 
+class LoginAndVerifyView(LoginView):
+    # Changes the condition for logging into to LoginForm's condition
+    # This allows for checking if the Author is admin verified before logging in
+    authentication_form = LoginForm
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("authors/", include("authors.urls")),
     path("accounts/logout/", logout_view, name="logout"),  
+    path("accounts/login/", LoginAndVerifyView.as_view(), name="login"),
     path("accounts/", include("django.contrib.auth.urls")),
     path("", home, name="home"),
     path("home/", home, name="home"),

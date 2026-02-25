@@ -1,14 +1,13 @@
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.shortcuts import render, redirect, get_object_or_404
 from django.db.models import Q
-
+from django.shortcuts import get_object_or_404, redirect, render
+from entries.models import Entry
+from social.services import is_following
 
 from .forms import SignUpForm
 from .models import Author
-from entries.models import Entry
-from social.services import is_following 
 
 
 def signup_view(request):
@@ -25,8 +24,9 @@ def signup_view(request):
                 description=form.cleaned_data.get("description", ""),
             )
 
-            login(request, user)
-            return redirect("home")
+            # Helps show that the user is not logged in yet,
+            # and they may not be able to login becaue they aren't admin verified yet
+            return redirect("/accounts/login/")
     else:
         form = SignUpForm()
 
@@ -73,6 +73,7 @@ def my_profile_redirect(request):
     return redirect("authors:public_profile", author_serial=str(author.serial))
 
 from .forms import AuthorEditForm
+
 
 @login_required
 def edit_profile_view(request):

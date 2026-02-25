@@ -1,11 +1,14 @@
-from django.db import models
-from django.contrib.auth.models import User
 import uuid
+
+from django.contrib.auth.models import User
+from django.db import models
+
 
 class Author(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
 
     serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    admin_verified = models.BooleanField(default=False)
 
     display_name = models.CharField(max_length=200)
     github = models.URLField(blank=True)

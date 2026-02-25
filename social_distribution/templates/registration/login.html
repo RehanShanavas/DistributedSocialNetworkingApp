@@ -12,6 +12,9 @@
 
     <form method="post" class="auth-form">
       {% csrf_token %}
+      {% for error in form.non_field_errors %}
+        <span class="auth-error">{{ error }}</span>
+      {% endfor %}
       {% for field in form %}
         <div class="auth-field">
           <label for="{{ field.id_for_label }}">{{ field.label }}</label>

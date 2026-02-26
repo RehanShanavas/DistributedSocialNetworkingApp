@@ -18,7 +18,9 @@
   {% if "image/" in entry.content_type %}
   <img src="data:{{ entry.content_type }},{{ entry.content }}" class="post-image" alt="{{ entry.title }}">
   {% elif entry.content_type == "text/markdown" %}
-  <div class="md-output" data-content="{{ entry.content|escapejs }}"></div>
+  <!-- NOTE: entry.content originally ended with |escapejs, but it's been removed for not displaying markdown correctly
+      Instead, we now use DOMPurify at the bottom of the page to prevent XSS. -->
+  <div class="md-output" data-content="{{ entry.content }}"></div>
   {% else %}
   <pre class="post-content-plain">{{ entry.content }}</pre>
   {% endif %}
@@ -72,10 +74,11 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.3.1/dist/purify.min.js"></script>
 <script>
-  // Markdown render
+  // Markdown render (updated to use DOMPurify.sanitize for markdown formatting without losing the useful HTML)
   document.querySelectorAll('.md-output').forEach(function(el) {
-    el.innerHTML = marked.parse(el.dataset.content);
+    el.innerHTML = DOMPurify.sanitize(marked.parse(el.dataset.content));
   });
 
   // Like toggle (AJAX)

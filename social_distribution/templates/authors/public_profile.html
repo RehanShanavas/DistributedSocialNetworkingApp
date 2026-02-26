@@ -81,7 +81,9 @@
         {% if "image/" in e.content_type %}
         <img src="data:{{ e.content_type }},{{ e.content }}" style="max-width:100%; border-radius:6px;" alt="{{ e.title }}">
         {% elif e.content_type == "text/markdown" %}
-        <div class="md-output" data-content="{{ e.content|escapejs }}"></div>
+        <!-- NOTE: Removed |escapejs from this line to properly display output.
+             DOMPurify has been put into the script section to prevent XSS instead-->
+        <div class="md-output" data-content="{{ e.content }}"></div>
         {% else %}
         <p>{{ e.content }}</p>
         {% endif %}
@@ -101,9 +103,11 @@
 
 </div>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.3.1/dist/purify.min.js"></script>
 <script>
+    // Markdown rendering (modified ot use DOMPurify to prevent XSS instead of escapejs above)
     document.querySelectorAll('.md-output').forEach(function(el) {
-        el.innerHTML = marked.parse(el.dataset.content);
+        el.innerHTML = DOMPurify.sanitize(marked.parse(el.dataset.content));
     });
 </script>
 {% endblock %}

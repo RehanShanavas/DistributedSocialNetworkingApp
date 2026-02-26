@@ -1,10 +1,14 @@
-from django.shortcuts import render, get_object_or_404, redirect
+from base64 import b64decode
+
+from authors.models import Author
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.http import JsonResponse
-from authors.models import Author
-from .models import Entry, Like, Comment
-from .forms import EntryForm, CommentForm
+from django.http import HttpResponse, HttpResponseNotFound, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+
+from .forms import CommentForm, EntryForm
+from .models import Comment, Entry, Like
+
 
 @login_required
 def entry_list(request):
@@ -97,3 +101,20 @@ def entry_comment(request, serial):
             comment.author = author
             comment.save()
     return redirect("entry_detail", serial=serial)
+
+def entry_image(request, serial):
+    if request.method != "GET":
+        raise PermissionDenied
+
+    entry = get_object_or_404(Entry, serial=serial)
+
+    # NOTE: may also want to check user permissions for accessing an image (e.g.
+    # it's probably not intended for a user to access images from another user because they
+    # know the serial numbers to do it)
+
+    # Both our supported image types (png, jpeg) contain this format for the content type
+    if (not ("image" in entry.content_type)  or not ("base64" in entry.content_type)):
+        return HttpResponseNotFound()
+
+    # Return the image binary so that it can be decoded at the endpoint into an image
+    return HttpResponse(b64decode(entry.content))

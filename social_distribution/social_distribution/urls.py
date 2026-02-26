@@ -6,7 +6,7 @@ from django.contrib.auth.views import LoginView
 from django.shortcuts import redirect, render
 from django.urls import include, path
 from entries.views import (entry_comment, entry_create, entry_delete,
-                           entry_detail, entry_edit, entry_like)
+                           entry_detail, entry_edit, entry_image, entry_like)
 
 
 def home(request):
@@ -47,4 +47,5 @@ urlpatterns = [
     path("social/", include(("social.urls", "social"), namespace="social")),
     path("entries/<uuid:serial>/like/", entry_like, name="entry_like"),
     path("entries/<uuid:serial>/comment/", entry_comment, name="entry_comment"),
+    path("entries/<uuid:serial>/image", entry_image, name="entry_image"),
 ]

@@ -3,17 +3,30 @@ from base64 import b64decode
 from authors.models import Author
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 from django.http import HttpResponse, HttpResponseNotFound, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from social.models import Follow
 
 from .forms import CommentForm, EntryForm
 from .models import Comment, Entry, Like
+from .services import get_entries_for
 
 
-@login_required
 def entry_list(request):
+    # Anonymous users and people not logged in should still be able to see
+    # public content, but that's it.
+    if not request.user.is_authenticated:
+        entries = Entry.objects.filter(
+                                       visibility="PUBLIC"
+                                      ).order_by("-published")
+
+        return render(request, "main/home.html", {"entries": entries})
+
     author = get_object_or_404(Author, user=request.user)
-    entries = Entry.objects.filter(author=author).exclude(visibility="DELETED").order_by("-published")
+
+    entries = get_entries_for(author)
+
     return render(request, "main/home.html", {"entries": entries})
 
 @login_required

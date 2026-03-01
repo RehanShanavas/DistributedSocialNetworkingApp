@@ -88,7 +88,8 @@ def entry_detail(request, serial):
     comment_form = CommentForm()
     return render(request, "main/entry_detail.html", {
         "entry": entry,
-        "is_author": entry.author == author,
+        "is_author": is_author,
+        "is_anonymous": False,
         "has_liked": has_liked,
         "like_count": like_count,
         "comments": comments,
@@ -101,6 +102,7 @@ def entry_public(request, serial):
     context = {
         "entry": entry,
         "is_author": False,
+        "is_anonymous": True,
         "has_liked": False,
         "like_count": entry.likes.count(),
         "comments": entry.comments.order_by('published'),

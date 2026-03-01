@@ -27,9 +27,11 @@
 
   <!-- Like button -->
   <div class="post-stats" style="margin-top:16px;">
+  {% if not is_anonymous %}
     <button class="like-btn {% if has_liked %}liked{% endif %}"
             data-serial="{{ entry.serial }}"
             data-liked="{{ has_liked|yesno:'true,false' }}">
+  {% endif %}
       ♥ <span class="like-count">{{ like_count }}</span>
     </button>
     &nbsp;·&nbsp; 💬 {{ comments.count }} comments
@@ -49,6 +51,7 @@
   <h3>Comments ({{ comments.count }})</h3>
 
   <!-- Comment form -->
+  {% if not is_anonymous %}
   <div class="post-frame" style="margin-bottom:16px;">
     <form method="post" action="{% url 'entry_comment' entry.serial %}">
       {% csrf_token %}
@@ -58,6 +61,7 @@
       </div>
     </form>
   </div>
+  {% endif %}
 
   <!-- Comment list -->
   {% for comment in comments %}
@@ -82,18 +86,22 @@
   });
 
   // Like toggle (AJAX)
-  document.querySelector('.like-btn').addEventListener('click', function() {
-    const btn = this;
-    const serial = btn.dataset.serial;
-    fetch(`/entries/${serial}/like/`, {
-      method: 'POST',
-      headers: {'X-CSRFToken': '{{ csrf_token }}'},
-    })
-            .then(r => r.json())
-            .then(data => {
-              btn.querySelector('.like-count').textContent = data.count;
-              btn.classList.toggle('liked', data.liked);
-            });
-  });
+  'use strict';
+  const likeButton = document.querySelector('.like-btn')
+  if (likeButton !== null) {
+      document.querySelector('.like-btn').addEventListener('click', function() {
+        const btn = this;
+        const serial = btn.dataset.serial;
+        fetch(`/entries/${serial}/like/`, {
+          method: 'POST',
+          headers: {'X-CSRFToken': '{{ csrf_token }}'},
+        })
+                .then(r => r.json())
+                .then(data => {
+                  btn.querySelector('.like-count').textContent = data.count;
+                  btn.classList.toggle('liked', data.liked);
+                });
+      });
+  }
 </script>
 {% endblock %}

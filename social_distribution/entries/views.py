@@ -7,6 +7,7 @@ from django.db.models import Q
 from django.http import HttpResponse, HttpResponseNotFound, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from social.models import Follow
+from social.services import is_friend
 
 from .forms import CommentForm, EntryForm
 from .models import Comment, Entry, Like
@@ -68,25 +69,45 @@ def entry_delete(request, serial):
         return redirect("home")
     return render(request, "main/entry_confirm_delete.html", {"entry": entry})
 
-@login_required
 def entry_detail(request, serial):
+    if not request.user.is_authenticated:
+        return entry_public(request, serial)
+
     entry = get_object_or_404(Entry, serial=serial)
-    if entry.visibility == "DELETED":
-        raise PermissionDenied
+
     author = get_object_or_404(Author, user=request.user)
     is_author = (entry.author == author)
+
+    if entry.visibility == "DELETED" or (entry.visibility == "FRIENDS" and
+        not is_author and not is_friend(author, entry.author)):
+        raise PermissionDenied
+
     has_liked = Like.objects.filter(entry=entry, author=author).exists()
     like_count = entry.likes.count()
     comments = entry.comments.order_by('-published')
     comment_form = CommentForm()
     return render(request, "main/entry_detail.html", {
         "entry": entry,
-        "is_author": is_author,
+        "is_author": entry.author == author,
         "has_liked": has_liked,
         "like_count": like_count,
         "comments": comments,
         "comment_form": comment_form,
     })
+
+def entry_public(request, serial):
+    entry = get_object_or_404(Entry, serial=serial)
+
+    context = {
+        "entry": entry,
+        "is_author": False,
+        "has_liked": False,
+        "like_count": entry.likes.count(),
+        "comments": entry.comments.order_by('published'),
+        "comment_form": CommentForm(),
+    }
+
+    return render(request, "main/entry_detail.html", context)
 
 @login_required
 def entry_like(request, serial):

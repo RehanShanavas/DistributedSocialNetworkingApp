@@ -42,7 +42,7 @@ INSTALLED_APPS = [
     'entries',
     'social',
     'api',
-    'rest_framework'
+    'rest_framework',
 ]
 
 MIDDLEWARE = [

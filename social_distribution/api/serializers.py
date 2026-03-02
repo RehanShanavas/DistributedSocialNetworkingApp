@@ -26,8 +26,8 @@ class LikesSerializer(serializers.Serializer):
     likes = LikeSerializer(many=True, read_only=True)
     entry_id = serializers.CharField()
     id = serializers.CharField()
-    page_number = serializers.IntegerField(min_value=1)
-    size = serializers.IntegerField(min_value=1)
+    page_number = serializers.IntegerField(min_value=0)
+    size = serializers.IntegerField(min_value=0)
     count = serializers.IntegerField(min_value=0)
 
 class CommentSerializer(serializers.ModelSerializer):
@@ -44,8 +44,8 @@ class CommentsSerializer(serializers.Serializer):
     comments = CommentSerializer(many=True, read_only=True)
     entry_id = serializers.CharField()
     id = serializers.CharField()
-    page_number = serializers.IntegerField(min_value=1)
-    size = serializers.IntegerField(min_value=1)
+    page_number = serializers.IntegerField(min_value=0)
+    size = serializers.IntegerField(min_value=0)
     count = serializers.IntegerField(min_value=0)
 
 class EntrySerializer(serializers.ModelSerializer):
@@ -56,14 +56,15 @@ class EntrySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Entry
-        fields = ["fqid", "serial", "title", "description", "content_type", 
-                  "content", "visbility", "published", "updated", "type"]
+        fields = ["fqid", "serial", "author", "title", "description", "content_type", 
+                  "content", "visibility", "published", "updated", "type",
+                  "likes", "comments",]
 
 class EntriesSerializer(serializers.Serializer):
     type = serializers.CharField(default="entries", read_only=True)
     entries = EntrySerializer(many=True, read_only=True)
-    page_number = serializers.IntegerField(min_value=1)
-    size = serializers.IntegerField(min_value=1)
+    page_number = serializers.IntegerField(min_value=0)
+    size = serializers.IntegerField(min_value=0)
     count = serializers.IntegerField(min_value=0)
 
 class FollowSerializer(serializers.ModelSerializer):

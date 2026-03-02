@@ -110,6 +110,7 @@ class FollowingAPI(APIView):
             return Response(status=status.HTTP_403_FORBIDDEN)
 
         following = get_followings(author).values_list('target', flat=True)
+        following = Author.objects.filter(id__in=following)
 
         following_authors = AuthorSerializer(following, many=True)
 
@@ -130,6 +131,7 @@ class FollowRequestCheckAPI(APIView):
             return Response(status=status.HTTP_403_FORBIDDEN)
 
         requests = get_follow_requests(author).values_list('target', flat=True)
+        requests = Author.objects.filter(id__in=requests)
 
         potential_followers = AuthorSerializer(requests, many=True)
 
@@ -208,14 +210,17 @@ class FQIDEntryAPI(APIView):
             try:
                 requester = Author.objects.get(user=entry.user)
 
-                is_author = requester == entry.author
                 assert (is_friend(requester, entry.author) or
                         requester == entry.author)
             except (Author.DoesNotExist, AssertionError):
                 return Response(status=status.HTTP_403_FORBIDDEN)
 
         entry_serializer = make_entry_serializer(entry.author, entry)
-        return Response(entry_serializer.data, status=status.HTTP_200_OK)
+
+        if entry_serializer is not None and entry_serializer.is_valid():
+            return Response(entry_serializer.data, status=status.HTTP_200_OK)
+
+        return Response(status=status.HTTP_404_NOT_FOUND)
 
 class EntryCreationAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
@@ -244,16 +249,16 @@ class EntryCreationAPI(APIView):
             return Response(status=status.HTTP_404_NOT_FOUND)
 
         entry_serializer = None
-        if not request.user.is_authenticated:
-            entry_serializer = make_public_entries_serializer(author, 
+        if request.user.is_anonymous:
+            entry_serializer = make_public_entries_serializer(author,
                                                               page_num, size)
 
         elif request.user.is_authenticated and request.user == author.user:
             entry_serializer = make_friends_entries_serializer(author,
                                                                page_num, size)
 
-        if entry_serializer is not None:
-            return Response(entry_serializer, status=status.HTTP_200_OK)
+        if entry_serializer is not None and entry_serializer.is_valid():
+            return Response(entry_serializer.data, status=status.HTTP_200_OK)
 
         requester = Author.objects.get(user=request.user)
 
@@ -266,9 +271,13 @@ class EntryCreationAPI(APIView):
                                                                 page_num, size)
 
         else:
-            entry_serializer = make_public_entries_serializer(author)
+            entry_serializer = make_public_entries_serializer(author, page_num,
+                                                              size)
 
-        return Response(entry_serializer.data, status = status.HTTP_200_OK)
+        if entry_serializer is not None and entry_serializer.is_valid():
+            return Response(entry_serializer.data, status = status.HTTP_200_OK)
+
+        return Response(status=status.HTTP_404_NOT_FOUND)
 
     def post(self, request, author_serial):
         try:
@@ -423,6 +432,9 @@ class CommentedPaginatedAPI(APIView):
             return Response(status=status.HTTP_404_NOT_FOUND)
 
         comments = paginated_author_comments(author, page_num, size)
+
+        if comments is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
 
         return Response(comments.data, status=status.HTTP_200_OK)
 

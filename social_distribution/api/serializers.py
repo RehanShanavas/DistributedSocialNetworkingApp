@@ -1,7 +1,8 @@
-from rest_framework import serializers
 from authors.models import Author
-from entries.models import Entry, Like, Comment
+from entries.models import Comment, Entry, Like
+from rest_framework import serializers
 from social.models import Follow
+
 
 class AuthorSerializer(serializers.ModelSerializer):
     type = serializers.CharField(default="author", read_only=True)
@@ -10,15 +11,6 @@ class AuthorSerializer(serializers.ModelSerializer):
         model = Author
         fields = ["fqid", "serial", "user", "github", "profile_image", 
                   "description"]
-
-class EntrySerializer(serializers.ModelSerializer):
-    type = serializers.CharField(default="entry", read_only=True)
-    author = AuthorSerializer(read_only=True)
-
-    class Meta:
-        model = Entry
-        fields = ["fqid", "serial", "title", "description", "content_type", 
-                  "content", "visbility", "published", "updated"]
 
 class LikeSerializer(serializers.ModelSerializer):
     type = serializers.CharField(default="like", read_only=True)
@@ -55,6 +47,17 @@ class CommentsSerializer(serializers.Serializer):
     page_number = serializers.IntegerField(min=1)
     size = serializers.IntegerField(min=1)
     count = serializers.IntegerField(min=0)
+
+class EntrySerializer(serializers.ModelSerializer):
+    type = serializers.CharField(default="entry", read_only=True)
+    author = AuthorSerializer(read_only=True)
+    likes = LikesSerializer()
+    comments = CommentsSerializer()
+
+    class Meta:
+        model = Entry
+        fields = ["fqid", "serial", "title", "description", "content_type", 
+                  "content", "visbility", "published", "updated"]
 
 class FollowSerializer(serializers.ModelSerializer):
     type = serializers.CharField(default="follow", read_only=True)

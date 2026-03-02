@@ -15,11 +15,12 @@ class Author(models.Model):
     profile_image = models.URLField(blank=True)
     description = models.TextField(blank=True)
 
+    fqid = models.CharField()
+
     def __str__(self):
         return self.display_name
 
-    @property
-    def fqid(self):
-        return f"http://localhost:8000/api/authors/{self.serial}"
-
-
+    def save(self, *args, **kwargs):
+        prefix = f"http://localhost:8000/api/authors/"
+        self.fqid = prefix + str(self.serial)
+        super(Author, self).save(*args, **kwargs)

@@ -7,10 +7,20 @@ from .models import Author
 
 
 def validate_github_url(value):
+    # Custom validator to ensure GitHub URLs start with:
+    # https://github.com/
+    # Raises a ValidationError if the URL is invalid.
     if value and not value.startswith("https://github.com/"):
         raise ValidationError("Please enter a valid GitHub profile URL (https://github.com/username)")
 
 class SignUpForm(UserCreationForm):
+    # Extends Django's UserCreationForm to include
+    # additional Author profile fields:
+    # - display_name
+    # - github
+    # - profile_image
+    # - description
+    # Saves the core User model; Author is created separately in the view.
     display_name = forms.CharField(max_length=200)
     github = forms.URLField(required=False, validators=[validate_github_url])
     profile_image = forms.URLField(required=False)
@@ -21,6 +31,9 @@ class SignUpForm(UserCreationForm):
         fields = ("username", "password1", "password2", "display_name", "github", "profile_image", "description")
 
 class AuthorEditForm(forms.ModelForm):
+    # Form for editing an existing Author profile.
+    # Allows updating display name, GitHub URL,
+    # profile image URL, and description.
     github = forms.URLField(required=False, validators=[validate_github_url])
     
     class Meta:

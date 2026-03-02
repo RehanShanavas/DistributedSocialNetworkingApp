@@ -12,6 +12,9 @@ from .models import Author
 
 
 def signup_view(request):
+    # Handle user registration.
+    # Creates both a Django User and a linked Author profile.
+    # Redirects to login page after successful signup.
     if request.method == "POST":
         form = SignUpForm(request.POST)
         if form.is_valid():
@@ -33,6 +36,12 @@ def signup_view(request):
 
 
 def public_profile_view(request, author_serial):
+    # Display the public profile of an author.
+    # Shows only PUBLIC (non-deleted) entries.
+    # If the viewer is authenticated, determine:
+    # - Whether they are viewing their own profile
+    # - Follow status
+    # - Friendship status
     author = get_object_or_404(Author, serial=author_serial)
 
     public_entries = (
@@ -73,6 +82,9 @@ def public_profile_view(request, author_serial):
     
 @login_required
 def my_profile_redirect(request):
+    # Redirect the logged-in user to their own public profile page.
+    # If the user does not have an Author profile (e.g., admin),
+    # redirect to home instead.
     try:
         author = request.user.author
     except Author.DoesNotExist:
@@ -85,6 +97,8 @@ from .forms import AuthorEditForm
 
 @login_required
 def edit_profile_view(request):
+    # Allow an authenticated author to edit their profile.
+    # Updates Author fields and redirects back to their profile.
     author = request.user.author
 
     if request.method == "POST":
@@ -99,6 +113,9 @@ def edit_profile_view(request):
 
 
 def search_view(request):
+    # Search for authors by display name (case-insensitive).
+    # Returns matching Author profiles.
+    # Displays results along with the original search query.
     query = request.GET.get("q", "").strip()
 
     print("SEARCH QUERY:", query)

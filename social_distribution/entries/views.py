@@ -13,8 +13,9 @@ from .services import get_entries_for
 
 
 def entry_list(request):
-    # Anonymous users and people not logged in should still be able to see
-    # public content, but that's it.
+    # Display the home feed.
+    # Anonymous users see only PUBLIC entries.
+    # Logged-in users see entries based on visibility and relationships.
     if not request.user.is_authenticated:
         entries = Entry.objects.filter(
                                        visibility="PUBLIC"
@@ -30,6 +31,8 @@ def entry_list(request):
 
 @login_required
 def entry_create(request):
+    # Create a new entry for the logged-in author.
+    # On successful form submission, save and redirect to home.
     author = get_object_or_404(Author, user=request.user)
     if request.method == "POST":
         form = EntryForm(request.POST)
@@ -44,6 +47,8 @@ def entry_create(request):
 
 @login_required
 def entry_edit(request, serial):
+    # Edit an existing entry.
+    # Only the author of the entry is allowed to edit it.
     entry = get_object_or_404(Entry, serial=serial)
     if entry.author.user != request.user:
         raise PermissionDenied
@@ -58,6 +63,8 @@ def entry_edit(request, serial):
 
 @login_required
 def entry_delete(request, serial):
+    # Soft-delete an entry by changing its visibility to "DELETED".
+    # Only the author can delete their own entry.
     entry = get_object_or_404(Entry, serial=serial)
     if entry.author.user != request.user:
         raise PermissionDenied
@@ -68,6 +75,9 @@ def entry_delete(request, serial):
     return render(request, "main/entry_confirm_delete.html", {"entry": entry})
 
 def entry_detail(request, serial):
+    # Display a single entry for authenticated users.
+    # Enforces visibility rules (friends-only and deleted protection).
+    # Shows likes, comments, and comment form.
     if not request.user.is_authenticated:
         return entry_public(request, serial)
 
@@ -95,6 +105,8 @@ def entry_detail(request, serial):
     })
 
 def entry_public(request, serial):
+    # Display a PUBLIC entry for anonymous users.
+    # Does not allow liking or restricted access.
     entry = get_object_or_404(Entry, serial=serial)
 
     context = {
@@ -111,6 +123,9 @@ def entry_public(request, serial):
 
 @login_required
 def entry_like(request, serial):
+    # Toggle like on an entry.
+    # If already liked, remove the like.
+    # Returns JSON with updated like status and count.
     if request.method == "POST":
         entry = get_object_or_404(Entry, serial=serial)
         author = get_object_or_404(Author, user=request.user)
@@ -125,6 +140,8 @@ def entry_like(request, serial):
 
 @login_required
 def entry_comment(request, serial):
+    # Add a comment to an entry.
+    # Only authenticated users can comment.
     entry = get_object_or_404(Entry, serial=serial)
     author = get_object_or_404(Author, user=request.user)
     if request.method == "POST":
@@ -137,5 +154,7 @@ def entry_comment(request, serial):
     return redirect("entry_detail", serial=serial)
 
 def entry_image(request, serial):
+    # Serve the image content for an entry.
+    # Only allows GET requests.
     if request.method != "GET":
         raise PermissionDenied

@@ -7,6 +7,9 @@ from django.http import JsonResponse
 
 @login_required
 def send_follow_request(request, author_serial):
+    # Send a follow request from the logged-in user to another author.
+    # If a follow relationship already exists, reset it to PENDING.
+
     actor = Author.objects.get(user=request.user)
     target = get_object_or_404(Author, serial=author_serial)
 
@@ -26,6 +29,9 @@ def send_follow_request(request, author_serial):
 
 @login_required
 def approve_follow(request, follow_id):
+    # Approve a pending follow request.
+    # Only the target (receiver) of the request can approve it.
+
     follow = get_object_or_404(Follow, id=follow_id)
 
     # only target can approve
@@ -39,6 +45,9 @@ def approve_follow(request, follow_id):
 
 @login_required
 def reject_follow(request, follow_id):
+    # Reject a pending follow request.
+    # Only the target (receiver) of the request can reject it.
+
     follow = get_object_or_404(Follow, id=follow_id)
 
     if follow.target.user != request.user:
@@ -52,6 +61,8 @@ def reject_follow(request, follow_id):
 
 @login_required
 def unfollow(request, author_serial):
+    # Remove an existing follow relationship between the logged-in user and the target author.
+
     actor = Author.objects.get(user=request.user)
     target = get_object_or_404(Author, serial=author_serial)
 
@@ -63,6 +74,8 @@ def unfollow(request, author_serial):
 
 @login_required
 def follow_requests_view(request):
+    # Display all pending follow requests for the logged-in author.
+
     me = request.user.author
 
     requests = Follow.objects.filter(
@@ -78,6 +91,8 @@ def follow_requests_view(request):
     
 @login_required
 def followers_view(request):
+    # Display all authors who are following the logged-in author (accepted requests only).
+
     me = request.user.author
 
     followers = Follow.objects.filter(
@@ -93,6 +108,8 @@ def followers_view(request):
 
 @login_required
 def following_view(request):
+    # Display all authors the logged-in author is currently following (accepted only).
+
     me = request.user.author
 
     following = Follow.objects.filter(
@@ -108,6 +125,8 @@ def following_view(request):
     
 @login_required
 def cancel_request(request, author_serial):
+    # Cancel a previously sent follow request that is still pending.
+
     actor = request.user.author
     target = get_object_or_404(Author, serial=author_serial)
 
@@ -122,6 +141,10 @@ def cancel_request(request, author_serial):
 
 @login_required
 def toggle_follow(request, author_serial):
+    # Toggle follow status between the logged-in user and the target author.
+    # If already following or pending, remove the relationship.
+    # If no relationship exists, create a new PENDING follow request.
+    
     actor = request.user.author
     target = get_object_or_404(Author, serial=author_serial)
 

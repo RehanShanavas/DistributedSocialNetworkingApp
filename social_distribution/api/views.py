@@ -29,6 +29,9 @@ from api.services import (make_comments_serializer, make_entry_serializer,
 
 # Create your views here.
 class SingleAuthorLocalAPI(APIView):
+    # API endpoint for a single local author.
+    # GET: Retrieve author details.
+    # PUT: Update author profile (only allowed for the owner).
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticatedOrReadOnly]
     queryset = User.objects.all()
@@ -65,6 +68,9 @@ class SingleAuthorLocalAPI(APIView):
 
 
 class AuthorsAPI(APIView):
+    # Paginated list of all authors.
+    # Requires page and size query parameters.
+    # Uses Basic Authentication.
     authentication_classes = [BasicAuthentication]
     queryset = User.objects.all()
 
@@ -96,6 +102,8 @@ class AuthorsAPI(APIView):
         return Response(authors.data, status=status.HTTP_200_OK)
 
 class FollowingAPI(APIView):
+    # Retrieve the list of authors the given author is following.
+    # Only accessible by the author themselves.
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticated]
     queryset = User.objects.all()
@@ -117,6 +125,8 @@ class FollowingAPI(APIView):
         return Response(following_authors.data, status=status.HTTP_200_OK)
 
 class FollowRequestCheckAPI(APIView):
+    # Retrieve pending follow requests for the given author.
+    # Only accessible by the author themselves.
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticated]
     queryset = User.objects.all()
@@ -138,6 +148,10 @@ class FollowRequestCheckAPI(APIView):
         return Response(potential_followers.data, status=status.HTTP_200_OK)
 
 class EntryLocalAPI(APIView):
+    # API endpoint for a single entry by author and serial.
+    # GET: Retrieve entry (with visibility checks).
+    # PUT: Update entry (owner only).
+    # DELETE: Delete entry (owner only).
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticatedOrReadOnly]
     queryset = User.objects.all()
@@ -196,6 +210,8 @@ class EntryLocalAPI(APIView):
         return Response(status=status.HTTP_200_OK)
 
 class FQIDEntryAPI(APIView):
+    # Retrieve a single entry using its fully-qualified ID (fqid).
+    # Enforces FRIENDS visibility rules.
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticated]
     queryset = User.objects.all()
@@ -223,6 +239,10 @@ class FQIDEntryAPI(APIView):
         return Response(status=status.HTTP_404_NOT_FOUND)
 
 class EntryCreationAPI(APIView):
+    # API endpoint for listing and creating entries.
+    # GET: Paginated list of entries for an author,
+    #      filtered by relationship (public, unlisted, friends).
+    # POST: Create a new entry (author only).
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticatedOrReadOnly]
     queryset = User.objects.all()
@@ -298,6 +318,9 @@ class EntryCreationAPI(APIView):
 
 
 class ImageAPI(APIView):
+    # Retrieve image content for an entry by author and serial.
+    # Enforces FRIENDS visibility rules.
+    # Returns decoded base64 image binary.
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     queryset = User.objects.all()
 
@@ -329,6 +352,8 @@ class ImageAPI(APIView):
         return self.get_image_request(request, entry)
 
 class FQIDImageAPI(APIView):
+    # Retrieve image content using entry FQID.
+    # Enforces FRIENDS visibility rules.
     authentication_classes = [BasicAuthentication]
     queryset = User.objects.all()
 
@@ -360,6 +385,8 @@ class FQIDImageAPI(APIView):
         return self.get_image_request(request, entry)
 
 class CommentsAPI(APIView):
+    # Retrieve all comments for an entry.
+    # Enforces FRIENDS visibility rules.
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     queryset = User.objects.all()
 
@@ -382,6 +409,8 @@ class CommentsAPI(APIView):
         return Response(comment_serializer.data, status=status.HTTP_200_OK)
 
 class FQIDCommentsAPI(APIView):
+    # Retrieve all comments for an entry using FQID.
+    # Enforces FRIENDS visibility rules.
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     queryset = User.objects.all()
 
@@ -405,6 +434,9 @@ class FQIDCommentsAPI(APIView):
 
 
 class CommentedPaginatedAPI(APIView):
+    # Paginated list of comments made by a specific author.
+    # GET: Retrieve paginated comments.
+    # POST: Create a new comment (local author only).
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticatedOrReadOnly]
     queryset = User.objects.all()
@@ -468,6 +500,8 @@ class CommentedPaginatedAPI(APIView):
         return Response(status=status.HTTP_200_OK)
 
 class CommentedAPI(APIView):
+    # Retrieve a specific comment by author and comment serial.
+    # Enforces FRIENDS visibility rules.
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     queryset = User.objects.all()
 
@@ -491,6 +525,8 @@ class CommentedAPI(APIView):
         return Response(comment_serializer.data, status=status.HTTP_200_OK)
 
 class FQIDCommentedAPI(APIView):
+    # Retrieve a specific comment using FQID.
+    # Enforces FRIENDS visibility rules.
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     queryset = User.objects.all()
 
@@ -513,6 +549,13 @@ class FQIDCommentedAPI(APIView):
         return Response(comment_serializer.data, status=status.HTTP_200_OK)
 
 class InboxAPI(APIView):
+    # Inbox endpoint for receiving federated objects.
+    # POST: Dispatch incoming object based on type:
+    # - entry
+    # - follow
+    # - comment
+    # - like
+    # Currently returns 501 (Not Implemented).
     authentication_classes = [BasicAuthentication]
     queryset = User.objects.all()
 

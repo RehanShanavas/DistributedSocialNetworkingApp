@@ -200,7 +200,7 @@ class EntryLocalAPI(APIView):
             entry.title = request.data.get("title")
             entry.description = request.data.get("description")
             entry.content_type = request.data.get("content_type")
-            entry.visbility = request.data.get("visibility")
+            entry.visibility = request.data.get("visibility")
             entry.content = request.data.get("content")
 
             entry.save()

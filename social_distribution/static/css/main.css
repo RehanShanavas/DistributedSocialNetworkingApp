@@ -1,7 +1,8 @@
 /* Base */
 body {
     margin: 0;
-    font-family: Arial, sans-serif;
+    font-family: 'Iceberg', sans-serif;
+    background: #242324;
 }
 
 .layout {
@@ -288,4 +289,66 @@ body {
     font-size: 1rem;
     line-height: 1.5;
     color: #444;
+}
+
+/* Forms */
+.form-group {
+    margin-bottom: 14px;
+}
+
+.form-label {
+    display: block;
+    font-weight: bold;
+    margin-bottom: 4px;
+    font-size: 14px;
+}
+
+.form-input {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 14px;
+    box-sizing: border-box;
+}
+
+.form-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+/* Buttons form */
+.btn-primary {
+    background: #111;
+    color: white;
+    border: none;
+    padding: 9px 20px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.btn-primary:hover {
+    background: #333;
+}
+
+.btn-danger {
+    background: #c0392b;
+    color: white;
+    border: none;
+    padding: 9px 20px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.btn-danger:hover {
+    background: #a02b24;
+}
+
+.btn-cancel {
+    color: #555;
+    padding: 9px 10px;
+    text-decoration: none;
 }

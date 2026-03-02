@@ -14,14 +14,15 @@ from rest_framework.views import APIView
 from social.services import (get_follow_requests, get_followings, is_following,
                              is_friend)
 
-from serializers import (AuthorSerializer, CommentSerializer,
-                         CommentsSerializer, EntrySerializer, FollowSerializer,
-                         LikeSerializer, LikesSerializer)
-from services import (make_comments_serializer, make_entry_serializer,
-                      make_friends_entries_serializer, make_likes_serializer,
-                      make_public_entries_serializer,
-                      make_unlisted_entries_serializer,
-                      paginated_author_comments)
+from api.serializers import (AuthorSerializer, CommentSerializer,
+                             CommentsSerializer, EntrySerializer,
+                             FollowSerializer, LikeSerializer, LikesSerializer)
+from api.services import (make_comments_serializer, make_entry_serializer,
+                          make_friends_entries_serializer,
+                          make_likes_serializer,
+                          make_public_entries_serializer,
+                          make_unlisted_entries_serializer,
+                          paginated_author_comments)
 
 
 # Create your views here.
@@ -424,8 +425,8 @@ class CommentedPaginatedAPI(APIView):
             entry = Entry.objects.get(fqid=request.data.get("entry"))
             content = request.data.get("content")
             comment = Comment.objects.create(
-                                             entry=entry
-                                             author=author
+                                             entry=entry,
+                                             author=author,
                                              content=content
                                             )
 

@@ -1,11 +1,11 @@
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
+
+from api.serializers import (CommentsSerializer, EntriesSerializer,
+                             EntrySerializer, LikesSerializer)
 from entries.models import Comment, Like
 from entries.services import (get_friends_author_access,
                               get_public_author_access,
                               get_unlisted_author_access)
-
-from serializers import (CommentsSerializer, EntriesSerializer,
-                         EntrySerializer, LikesSerializer)
 
 
 def make_likes_serializer(entry):
@@ -30,6 +30,22 @@ def make_comments_serializer(entry):
                                          "comments": comments[:5],
                                          "entry_id": entry.fqid,
                                          "id": entry.fqid + "/comments",
+                                         "page_number": 1,
+                                         "size": comments_size,
+                                         "count": comments.count()
+                                         })
+
+    return comments_serial
+
+def make_author_comments_serializer(author):
+    comments = Comment.objects.filter(author=author).order_by("-published")
+    comments_size = min(comments.count(), 5)
+
+    id = "http://localhost:8000/api/authors" + author.fqid + "/commented"
+    comments_serial = CommentsSerializer(data={
+                                         "comments": comments[:5],
+                                         "entry_id": author.fqid,
+                                         "id": id,
                                          "page_number": 1,
                                          "size": comments_size,
                                          "count": comments.count()
@@ -70,6 +86,26 @@ def make_paginated_comments(entry, page_num, size):
                                          "comments": comments_info,
                                          "entry_id": entry.fqid,
                                          "id": entry.fqid + "/comments",
+                                         "page_number": page_num,
+                                         "size": size,
+                                         "count": comments.count()
+                                         })
+
+    return comments_serial
+
+def paginated_author_comments(author, page_num, size):
+    comments = Comment.objects.filter(author=author).order_by("-published")
+    paginator = Paginator(comments, size)
+
+    try:
+        comments_info = paginator.get_page(page_num)
+    except (PageNotAnInteger, EmptyPage):
+        return None
+
+    comments_serial = CommentsSerializer(data={
+                                         "comments": comments_info,
+                                         "entry_id": author.fqid,
+                                         "id": author.fqid + "/commented",
                                          "page_number": page_num,
                                          "size": size,
                                          "count": comments.count()

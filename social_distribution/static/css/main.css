@@ -33,6 +33,7 @@ strong:hover {
 }
 
 button, .btn {
+    background-color: #7b50d0;
     font-family: 'Iceberg', sans-serif;
     color: #eee;
 }

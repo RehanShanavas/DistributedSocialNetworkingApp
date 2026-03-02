@@ -1,0 +1,35 @@
+{% extends "main/base.html" %}
+
+{% block title %}Login{% endblock %}
+
+{% block content %}
+<div class="auth-wrapper">
+  <div class="auth-card">
+    <div class="auth-header">
+      <h1 class="auth-logo">ROYALBLUE</h1>
+      <p class="auth-subtitle">Welcome back</p>
+    </div>
+
+    <form method="post" class="auth-form">
+      {% csrf_token %}
+      {% for error in form.non_field_errors %}
+        <span class="auth-error">{{ error }}</span>
+      {% endfor %}
+      {% for field in form %}
+        <div class="auth-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}
+            <span class="auth-error">{{ field.errors.0 }}</span>
+          {% endif %}
+        </div>
+      {% endfor %}
+      <button type="submit" class="auth-btn">Login</button>
+    </form>
+
+    <p class="auth-switch">
+      No account? <a href="{% url 'authors:signup' %}">Sign up</a>
+    </p>
+  </div>
+</div>
+{% endblock %}

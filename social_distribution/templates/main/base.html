@@ -1,0 +1,39 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{% block title %}Social Distribution{% endblock %}</title>
+    <!-- CSS -->
+    <link rel="stylesheet" href="{% static 'css/main.css' %}">
+
+    <!-- Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Iceberg&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="layout">
+        <aside class="sidebar">
+            <h2 class="logo">ROYALBLUE</h2>
+            <nav>
+                <a href="{% url 'home' %}"><span>Home</span></a>
+                <a href="{% url 'search' %}"><span>Search</span></a>
+                <a href="{% url 'add_entry' %}"><span>Add Post</span></a>
+                <a href="{% url 'profile' %}"><span>Profile</span></a>
+
+                {% if user.is_authenticated %}
+                <a href="{% url 'follow_requests' %}"><span>Requests</span></a>
+                <a href="{% url 'logout' %}"><span>Logout</span></a>
+                {% else %}
+                <a href="{% url 'login' %}"><span>Login</span></a>
+                <a href="{% url 'authors:signup' %}"><span>Sign up</span></a>
+                {% endif %}
+            </nav>
+        </aside>
+        <main class="content">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</body>
+</html>

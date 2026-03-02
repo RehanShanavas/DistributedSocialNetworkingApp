@@ -1,0 +1,35 @@
+site_name: Social Distribution API
+site_url: https://uofa-cmput404.github.io/w26-socialdistribution-project-royalblue/
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: blue
+      accent: deep purple
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: blue
+      accent: deep purple
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+
+nav:
+  - Home: index.md
+  - API:
+      - Overview: api/overview.md
+      - Authentication: api/authentication.md
+      - Authors: api/authors.md
+      - Entries: api/entries.md
+      - Followers: api/followers.md
+      - Inbox: api/inbox.md
+      - Pagination: api/pagination.md
+
+markdown_extensions:
+  - markdown.extensions.abbr
+  - admonition
+  - tables

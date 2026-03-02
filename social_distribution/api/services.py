@@ -1,0 +1,180 @@
+from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
+
+from api.serializers import (CommentsSerializer, EntriesSerializer,
+                             EntrySerializer, LikesSerializer)
+from entries.models import Comment, Like
+from entries.services import (get_friends_author_access,
+                              get_public_author_access,
+                              get_unlisted_author_access)
+
+
+def make_likes_serializer(entry):
+    # Create a LikesSerializer for the first 5 likes of an entry.
+    # Includes metadata such as entry ID, page number (default 1),
+    # page size, and total like count.
+    likes = Like.objects.filter(entry=entry).order_by("-published")
+    likes_size = min(likes.count(), 5)
+
+    return LikesSerializer({
+        "likes": likes[:5],
+        "entry_id": entry.fqid,
+        "id": entry.fqid + "/likes",
+        "page_number": 1,
+        "size": likes_size,
+        "count": likes.count()
+    })
+
+
+def make_comments_serializer(entry):
+    # Create a CommentsSerializer for the first 5 comments of an entry.
+    # Includes metadata such as entry ID, page number (default 1),
+    # page size, and total comment count.
+    comments = Comment.objects.filter(entry=entry).order_by("-published")
+    comments_size = min(comments.count(), 5)
+
+    return CommentsSerializer({
+        "comments": comments[:5],
+        "entry_id": entry.fqid,
+        "id": entry.fqid + "/comments",
+        "page_number": 1,
+        "size": comments_size,
+        "count": comments.count()
+    })
+
+
+def make_author_comments_serializer(author):
+    # Create a CommentsSerializer for the first 5 comments
+    # made by a specific author.
+    # Includes metadata and a constructed API endpoint ID.
+    comments = Comment.objects.filter(author=author).order_by("-published")
+    comments_size = min(comments.count(), 5)
+
+    url_id = "http://localhost:8000/api/authors" + author.fqid + "/commented"
+    return CommentsSerializer({
+        "comments": comments[:5],
+        "entry_id": author.fqid,
+        "id": url_id,
+        "page_number": 1,
+        "size": comments_size,
+        "count": comments.count()
+    })
+
+
+def make_paginated_likes(entry, page_num, size):
+    # Create a paginated LikesSerializer for an entry.
+    # Returns None if the requested page is invalid.
+    likes = Like.objects.filter(entry=entry).order_by("-published")
+    paginator = Paginator(likes, size)
+
+    try:
+        like_info = paginator.get_page(page_num)
+    except (PageNotAnInteger, EmptyPage):
+        return None
+
+    return LikesSerializer({
+        "likes": like_info,
+        "entry_id": entry.fqid,
+        "id": entry.fqid + "/likes",
+        "page_number": page_num,
+        "size": size,
+        "count": likes.count()
+    })
+
+
+def make_paginated_comments(entry, page_num, size):
+    # Create a paginated CommentsSerializer for an entry.
+    # Returns None if the requested page is invalid.
+    comments = Comment.objects.filter(entry=entry).order_by("-published")
+    paginator = Paginator(comments, size)
+
+    try:
+        comments_info = paginator.get_page(page_num)
+    except (PageNotAnInteger, EmptyPage):
+        return None
+
+    return CommentsSerializer({
+        "comments": comments_info,
+        "entry_id": entry.fqid,
+        "id": entry.fqid + "/comments",
+        "page_number": page_num,
+        "size": size,
+        "count": comments.count()
+    })
+
+
+def paginated_author_comments(author, page_num, size):
+    # Create a paginated CommentsSerializer for comments
+    # made by a specific author.
+    # Returns None if the requested page is invalid.
+    comments = Comment.objects.filter(author=author).order_by("-published")
+    paginator = Paginator(comments, size)
+
+    try:
+        comments_info = paginator.get_page(page_num)
+    except (PageNotAnInteger, EmptyPage):
+        return None
+
+    return CommentsSerializer({
+        "comments": comments_info,
+        "entry_id": author.fqid,
+        "id": author.fqid + "/commented",
+        "page_number": page_num,
+        "size": size,
+        "count": comments.count()
+    })
+
+
+def make_entry_serializer(author, entry):
+    # Serialize a single entry using EntrySerializer.
+    # (Author parameter included for consistency/future expansion.)
+    return EntrySerializer(entry)
+
+
+def make_entries_serializer(author, entries, page_num, size, count):
+    # Serialize a collection of entries into EntriesSerializer format.
+    # Includes pagination metadata (page number, size, total count).
+    serialized_entries = EntrySerializer(entries, many=True)
+
+    return EntriesSerializer({
+        "entries": serialized_entries.data,
+        "page_number": page_num,
+        "size": size,
+        "count": count
+    })
+
+
+def make_public_entries_serializer(author, page_num, size):
+    # Retrieve and serialize PUBLIC entries for an author.
+    # Returns None if pagination is invalid.
+    public_entries, total_count = get_public_author_access(author,
+                                                           page_num, size)
+    if public_entries is None:
+        return None
+
+    return make_entries_serializer(author, public_entries,
+                                   page_num, size, total_count)
+
+
+def make_unlisted_entries_serializer(author, page_num, size):
+    # Retrieve and serialize PUBLIC + UNLISTED entries for an author.
+    # Used when requester is following the author.
+    unlisted_entries, total_count = get_unlisted_author_access(author,
+                                                               page_num, size)
+    if unlisted_entries is None:
+        return None
+
+    return make_entries_serializer(author, unlisted_entries,
+                                   page_num, size, total_count)
+
+
+def make_friends_entries_serializer(author, page_num, size):
+    # Retrieve and serialize PUBLIC + UNLISTED + FRIENDS entries
+    # for an author.
+    # Used when requester is a friend or the author themselves.
+    friends_entries, total_count = get_friends_author_access(author,
+                                                             page_num, size)
+    if friends_entries is None:
+        return None
+
+    return make_entries_serializer(author, friends_entries,
+                                   page_num, size, total_count)

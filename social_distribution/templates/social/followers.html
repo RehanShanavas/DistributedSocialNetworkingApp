@@ -1,0 +1,15 @@
+{% extends "main/base.html" %}
+
+{% block content %}
+<h1>Followers</h1>
+
+{% for f in followers %}
+    <div class="user-frame">
+        <a href="{% url 'authors:public_profile' f.actor.serial %}">
+            {{ f.actor.display_name }}
+        </a>
+    </div>
+{% empty %}
+    <p>No followers</p>
+{% endfor %}
+{% endblock %}

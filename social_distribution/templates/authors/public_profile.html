@@ -29,7 +29,11 @@
 
             {% if author.github %}
             <a class="github-link" href="{{ author.github }}" target="_blank" rel="noopener noreferrer">
-                <span class="github-icon">🐙</span>
+                <span class="github-icon">
+                    <img src="https://cdn.iconscout.com/icon/free/png-256/free-github-logo-icon-svg-download-png-721954.png" 
+                        alt="GitHub logo" 
+                        style="width:20px; height:20px; vertical-align:middle; margin-right:6px;">
+                </span>
                 GitHub: {{ author.github }}
             </a>
             {% endif %}

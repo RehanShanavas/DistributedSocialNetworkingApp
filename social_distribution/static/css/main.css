@@ -5,6 +5,10 @@ body {
     background: #242324;
     color: #eee;
 }
+option, select {
+    font-family: 'Iceberg', sans-serif;
+    color: #d0d1dc;
+}
 
 .layout {
     display: flex;
@@ -14,12 +18,17 @@ body {
 h1 {
     color: #ff105c; /* pastel red */
 }
-
-h2, h3 {
+h2 {
     color: #d0d1dc;
+}
+h3 {
+    color: #9db3e1;
 }
 
 strong {
+    color: #9db3e1;
+}
+strong:hover {
     color: #eeebf7;
 }
 
@@ -180,11 +189,11 @@ strong {
 
 .post-frame.empty-feed a {
     color: #623ed0;
-    text-decoration: underline;
 }
 
 /* User frames */
 .user-frame {
+    color: #e0e7e9;
     background: #1a1a1b;
     padding: 14px 18px;
     margin-bottom: 12px;
@@ -198,6 +207,7 @@ strong {
 
 .user-frame:hover {
     box-shadow: 0 8px 20px rgba(0,0,0,0.25);
+    color: #9db3e1;
 }
 
 .user-link {
@@ -341,8 +351,11 @@ strong {
     transform: translateY(-2px);
 }
 
-.github-link .github-icon {
-    font-size: 1.1rem;
+.github-link .github-icon img {
+    width: 20px;
+    height: 20px;
+    vertical-align: middle;
+    margin-right: 6px;
 }
 
 .profile-description {
@@ -366,11 +379,22 @@ strong {
 
 .form-input {
     width: 100%;
-    padding: 8px 10px;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    font-size: 14px;
+    padding: 10px 14px;
+    border: 1px solid #555;
+    border-radius: 6px;
+    font-size: 0.95rem;
+    background: #2b2b2b;
+    color: #eee;
     box-sizing: border-box;
+    position: relative;
+    transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.form-input:hover,
+.form-input:focus {
+    border-color: #ff105c;
+    background: #323232;
+    outline: none;
 }
 
 .form-actions {

@@ -91,7 +91,15 @@
     <h2 style="margin-top: 30px;">Public entries</h2>
 
     {% for e in public_entries %}
-    <div class="post-frame">
+    <div class="post-frame
+        {% if e.visibility == "FRIENDS" %}
+            friends-entry
+        {% elif e.visibility == "UNLISTED" %}
+            unlisted-entry
+        {% else %}
+            public-entry
+        {% endif %}
+    ">
         <div class="post-header">
             <a href="{% url 'entry_detail' e.serial %}"><h3 style="margin:0;">{{ e.title }}</h3></a>
             <span class="post-meta">{{ e.updated|date:"M d, Y" }}</span>

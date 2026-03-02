@@ -7,10 +7,14 @@
 
 {% for r in requests %}
     <div class="user-frame">
-        {{ r.actor.display_name }}
+        <a href="{% url 'authors:public_profile' r.actor.serial %}" class="user-link">
+            {{ r.actor.display_name }}
+        </a>
 
-        <a href="{% url 'social:approve_follow' r.id %}">Approve</a>
-        <a href="{% url 'social:reject_follow' r.id %}">Reject</a>
+        <div class="follow-buttons">
+            <a href="{% url 'social:approve_follow' r.id %}" class="btn approve">Approve</a>
+            <a href="{% url 'social:reject_follow' r.id %}" class="btn reject">Reject</a>
+        </div>
     </div>
 {% empty %}
     <p>No follow requests</p>

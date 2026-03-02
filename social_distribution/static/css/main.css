@@ -1,3 +1,4 @@
+/* Base */
 body {
     margin: 0;
     font-family: Arial, sans-serif;
@@ -8,11 +9,12 @@ body {
     height: 100vh;
 }
 
+/* Sidebar */
 .sidebar {
     width: 220px;
     background: #111;
     color: white;
-    padding: 20px;
+    padding-left: 20px;
 }
 
 .sidebar a {
@@ -20,56 +22,213 @@ body {
     color: white;
     text-decoration: none;
     margin: 10px 0;
+    padding: 10px 15px;
+    position: relative;
+    overflow: hidden;
+    transition: color 0.3s ease;
+    background-color: #111;
 }
 
-.sidebar a:hover {
-    opacity: 0.8;
+/* Sidebar animations */
+.sidebar a::before {
+    content: "";
+    position: absolute;
+    left: -100%;
+    top: 0;
+    height: 100%;
+    width: 100%;
+    background-color: #ff105c; /* pastel red */
+    z-index: 0;
+    transition: left 0.25s ease-out;
 }
 
+.sidebar a:hover::before {
+    left: 0;
+}
+
+.sidebar a span {
+    position: relative;
+    z-index: 1;
+    transition: color 0.3s ease;
+}
+
+.sidebar a:hover span {
+    color: black;
+    font-weight: bold;
+}
+
+/* Main content */
 .content {
     flex: 1;
     padding: 20px;
     background: #f4f4f4;
 }
 
-/* Home */
+/* Feed */
+.feed {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+/* Post card */
 .post-frame {
     background: white;
     padding: 20px;
-    margin-bottom: 15px;
-    border-radius: 6px;
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-/* Search */
+.post-frame:hover {
+    box-shadow: 0 6px 12px rgba(0,0,0,0.12);
+}
+
+.post-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 8px;
+}
+
+.post-header a {
+    color: #111;
+    text-decoration: none;
+    font-size: 1.15rem;
+    transition: color 0.2s ease;
+}
+
+.post-header a:hover {
+    color: #623ed0;
+}
+
+.post-meta {
+    font-size: 0.85rem;
+    color: #888;
+}
+
+.post-desc {
+    font-size: 0.95rem;
+    color: #333;
+    line-height: 1.5;
+    margin: 10px 0;
+}
+
+.post-stats {
+    font-size: 0.85rem;
+    color: #777;
+    margin-top: 12px;
+}
+
+.post-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.post-actions a {
+    font-size: 0.9rem;
+    text-decoration: none;
+    padding: 6px 12px;
+    border-radius: 4px;
+    transition: all 0.2s ease;
+}
+
+.post-actions a:hover {
+    transform: translateY(-2px);
+}
+
+/* Edit / Delete buttons */
+.post-actions a:not(.delete-link) {
+    color: rgb(49, 0, 70);
+    background: #8e68ff;
+}
+
+.post-actions a:not(.delete-link):hover {
+    background: #7b50d0;
+}
+
+.post-actions .delete-link {
+    color: rgb(61, 0, 0);
+    background: #ff3f5f;
+}
+
+.post-actions .delete-link:hover {
+    background: #d03040;
+}
+
+/* Empty feed */
+.post-frame.empty-feed {
+    text-align: center;
+    font-style: italic;
+    color: #555;
+}
+
+.post-frame.empty-feed a {
+    color: #623ed0;
+    text-decoration: underline;
+}
+
+/* User frames */
+.user-frame {
+    background: white;
+    padding: 15px;
+    margin-bottom: 10px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    transition: box-shadow 0.2s ease;
+}
+
+.user-frame:hover {
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+}
+
+/* Buttons inside user-frame [for follow requests] */
+.follow-buttons {
+    display: flex;
+    gap: 10px;
+}
+
+.btn {
+    padding: 6px 14px;
+    border-radius: 6px;
+    text-decoration: none;
+    font-weight: 500;
+    color: #333;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    cursor: pointer;
+    display: inline-block;
+}
+
+.btn.approve {
+    background-color: #a0f0a0;
+}
+
+.btn.reject {
+    background-color: #f0a0a0;
+}
+
+.btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 12px rgba(0,0,0,0.15);
+}
+
+/* Search bar */
 .search-bar {
     width: 100%;
     padding: 10px;
     margin-bottom: 15px;
 }
 
-.user-frame {
-    background: white;
-    padding: 15px;
-    margin-bottom: 10px;
-    border-radius: 6px;
-}
-
-/* Add / Profile */
+/* Post box / Profile / Auth pages remain same */
 .post-box textarea {
     width: 100%;
     height: 150px;
     padding: 10px;
 }
-
-
-
-
-
-
-
-/* ==========================
-   Profile Page
-   ========================== */
 
 .profile-container {
     max-width: 700px;
@@ -84,7 +243,6 @@ body {
     margin-bottom: 20px;
 }
 
-/* Avatar */
 .profile-avatar {
     width: 120px;
     height: 120px;
@@ -99,7 +257,6 @@ body {
     border: 2px solid #ccc;
 }
 
-/* Name n stuff */
 .profile-meta {
     display: flex;
     flex-direction: column;
@@ -111,7 +268,6 @@ body {
     font-size: 1.8rem;
 }
 
-/* GitHub link */
 .github-link {
     font-size: 0.85rem;
     font-weight: normal;
@@ -127,255 +283,9 @@ body {
     text-decoration: underline;
 }
 
-.github-icon {
-    font-size: 1rem;
-}
-
-/* Description */
 .profile-description {
     margin-top: 16px;
     font-size: 1rem;
     line-height: 1.5;
     color: #444;
-}
-
-/* Forms */
-.form-group {
-    margin-bottom: 14px;
-}
-.form-label {
-    display: block;
-    font-weight: bold;
-    margin-bottom: 4px;
-    font-size: 14px;
-}
-.form-input {
-    width: 100%;
-    padding: 8px 10px;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    font-size: 14px;
-    box-sizing: border-box;
-}
-.form-actions {
-    display: flex;
-    gap: 10px;
-    margin-top: 16px;
-}
-.btn-primary {
-    background: #111;
-    color: white;
-    border: none;
-    padding: 9px 20px;
-    border-radius: 4px;
-    cursor: pointer;
-}
-.btn-primary:hover { background: #333; }
-.btn-danger {
-    background: #c0392b;
-    color: white;
-    border: none;
-    padding: 9px 20px;
-    border-radius: 4px;
-    cursor: pointer;
-}
-.btn-cancel {
-    color: #555;
-    padding: 9px 10px;
-    text-decoration: none;
-}
-
-/* Post cards */
-.post-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    margin-bottom: 6px;
-}
-.post-meta {
-    font-size: 12px;
-    color: #888;
-}
-.post-desc {
-    color: #555;
-    font-size: 14px;
-    margin: 6px 0;
-}
-.post-actions {
-    margin-top: 12px;
-    display: flex;
-    gap: 14px;
-    font-size: 14px;
-}
-.post-actions a { color: #333; text-decoration: none; }
-.delete-link { color: #c0392b !important; }
-
-/* Detail page */
-.back-link {
-    display: inline-block;
-    margin-bottom: 16px;
-    color: #333;
-    text-decoration: none;
-    font-size: 14px;
-}
-.post-content-plain {
-    white-space: pre-wrap;
-    font-family: inherit;
-    background: #f9f9f9;
-    padding: 12px;
-    border-radius: 4px;
-}
-.post-image {
-    max-width: 100%;
-    border-radius: 6px;
-}
-
-
-/* Like button */
-.like-btn {
-    background: none;
-    border: 1px solid #ccc;
-    border-radius: 20px;
-    padding: 4px 14px;
-    cursor: pointer;
-    font-size: 14px;
-    color: #555;
-}
-.like-btn:hover { border-color: #e74c3c; color: #e74c3c; }
-.like-btn.liked { border-color: #e74c3c; color: #e74c3c; background: #fdf0f0; }
-
-/* Post stats line */
-.post-stats {
-    font-size: 13px;
-    color: #888;
-    margin-top: 10px;
-}
-
-/* Comment cards (slightly smaller than posts) */
-.comment-frame {
-    padding: 14px 20px;
-}
-
-/* ── Auth pages ── */
-.auth-wrapper {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 100%;
-}
-
-.auth-card {
-    background: #ffffff;
-    border: 1px solid #e0e0e0;
-    border-radius: 12px;
-    padding: 40px;
-    width: 100%;
-    max-width: 420px;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-}
-
-.auth-header {
-    text-align: center;
-    margin-bottom: 32px;
-}
-
-.auth-logo {
-    color: #111;
-    font-size: 1.6rem;
-    font-weight: 800;
-    letter-spacing: 4px;
-    margin: 0 0 8px 0;
-}
-
-.auth-subtitle {
-    color: #888;
-    margin: 0;
-    font-size: 0.9rem;
-}
-
-.auth-form {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-}
-
-.auth-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.auth-field label {
-    color: #444;
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-}
-
-.auth-field input,
-.auth-field textarea {
-    background: #f9f9f9;
-    border: 1px solid #ddd;
-    border-radius: 6px;
-    color: #111;
-    padding: 10px 14px;
-    font-size: 0.95rem;
-    font-family: Arial, sans-serif;
-    transition: border-color 0.2s;
-    width: 100%;
-    box-sizing: border-box;
-}
-
-.auth-field input:focus,
-.auth-field textarea:focus {
-    outline: none;
-    border-color: #111;
-}
-
-.auth-error {
-    color: #c0392b;
-    font-size: 0.8rem;
-}
-
-.auth-btn {
-    background: #111;
-    color: white;
-    border: none;
-    border-radius: 6px;
-    padding: 12px;
-    font-size: 1rem;
-    font-weight: 600;
-    cursor: pointer;
-    margin-top: 8px;
-    transition: background 0.2s;
-}
-
-.auth-btn:hover {
-    background: #333;
-}
-
-.auth-switch {
-    text-align: center;
-    color: #888;
-    font-size: 0.85rem;
-    margin: 20px 0 0 0;
-}
-
-.auth-switch a {
-    color: #111;
-    text-decoration: none;
-    font-weight: 600;
-}
-
-.auth-switch a:hover {
-    text-decoration: underline;
-}
-
-.friend-badge {
-    background: #4CAF50;
-    color: white;
-    font-size: 0.8rem;
-    padding: 3px 8px;
-    border-radius: 12px;
-    margin-left: 10px;
 }

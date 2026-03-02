@@ -1,13 +1,15 @@
 from base64 import b64decode
 
 from authors.models import Author
+from django.contrib.auth.models import User
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
+from django.http import HttpResponse
 from django.shortcuts import render
 from entries.models import Comment, Entry, Like
 from rest_framework import status
 from rest_framework.authentication import (BasicAuthentication,
                                            SessionAuthentication)
-from rest_framework.permissions import (IsAuthenticated,
+from rest_framework.permissions import (AllowAny, IsAuthenticated,
                                         IsAuthenticatedOrReadOnly)
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -29,6 +31,7 @@ from api.services import (make_comments_serializer, make_entry_serializer,
 class SingleAuthorLocalAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticatedOrReadOnly]
+    queryset = User.objects.all()
 
     def get(self, request, author_serial):
         try:
@@ -38,9 +41,9 @@ class SingleAuthorLocalAPI(APIView):
 
         author_data = AuthorSerializer(author)
 
-        return Response(author_data, status=status.HTTP_200_OK)
+        return Response(author_data.data, status=status.HTTP_200_OK)
 
-    def post(self, request, author_serial):
+    def put(self, request, author_serial):
         try:
             author = Author.objects.get(serial=author_serial)
         except Author.DoesNotExist:
@@ -49,16 +52,21 @@ class SingleAuthorLocalAPI(APIView):
         if author.user != request.user:
             return Response(status=status.HTTP_403_FORBIDDEN)
 
-        author_data = AuthorSerializer(request.data)
+        try:
+            author.display_name = request.data.get("display_name")
+            author.github = request.data.get("github")
+            author.profile_image = request.data.get("profile_image")
+            author.description = request.data.get("description")
+        except KeyError:
+            return Response(status=status.HTTP_400_BAD_REQUEST)
 
-        if author_data.is_valid():
-            author_data.save()
-            return Response(author_data.data, status=status.HTTP_200_OK)
+        author.save()
+        return Response(status=status.HTTP_200_OK)
 
-        return Response(author_data.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class AuthorsAPI(APIView):
     authentication_classes = [BasicAuthentication]
+    queryset = User.objects.all()
 
     def get(self, request):
         page_num = request.query_params.get('page', None)
@@ -90,6 +98,7 @@ class AuthorsAPI(APIView):
 class FollowingAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticated]
+    queryset = User.objects.all()
 
     def get(self, request, serial):
         try:
@@ -109,6 +118,7 @@ class FollowingAPI(APIView):
 class FollowRequestCheckAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticated]
+    queryset = User.objects.all()
 
     def get(self, request, serial):
         try:
@@ -128,6 +138,7 @@ class FollowRequestCheckAPI(APIView):
 class EntryLocalAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticatedOrReadOnly]
+    queryset = User.objects.all()
 
     def get(self, request, author_serial, entry_serial):
         try:
@@ -185,6 +196,7 @@ class EntryLocalAPI(APIView):
 class FQIDEntryAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticated]
+    queryset = User.objects.all()
 
     def get(self, request, fqid):
         try:
@@ -208,6 +220,7 @@ class FQIDEntryAPI(APIView):
 class EntryCreationAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticatedOrReadOnly]
+    queryset = User.objects.all()
 
     def get(self, request, author_serial):
         page_num = request.query_params.get('page', None)
@@ -277,8 +290,9 @@ class EntryCreationAPI(APIView):
 
 class ImageAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
+    queryset = User.objects.all()
 
-    def get_image_request(self, request, entry):
+    def get_image_request(self, request, entry, format=None):
         if entry.visibility == "FRIENDS":
             try:
                 requester = Author.objects.get(user=request.user)
@@ -295,9 +309,9 @@ class ImageAPI(APIView):
             return Response(status=status.HTTP_404_NOT_FOUND)
 
         # Return the image binary so that it can be decoded at the endpoint into an image
-        return Response(b64decode(entry.content), status=status.HTTP_200_OK)
+        return HttpResponse(b64decode(entry.content))
 
-    def post(self, request, author_serial, entry_serial):
+    def get(self, request, author_serial, entry_serial, format=None):
         try:
             entry = Entry.objects.get(serial=entry_serial)
         except Entry.DoesNotExist:
@@ -307,6 +321,7 @@ class ImageAPI(APIView):
 
 class FQIDImageAPI(APIView):
     authentication_classes = [BasicAuthentication]
+    queryset = User.objects.all()
 
     def get_image_request(self, request, entry):
         if entry.visibility == "FRIENDS":
@@ -325,9 +340,9 @@ class FQIDImageAPI(APIView):
             return Response(status=status.HTTP_404_NOT_FOUND)
 
         # Return the image binary so that it can be decoded at the endpoint into an image
-        return Response(b64decode(entry.content), status=status.HTTP_200_OK)
+        return HttpResponse(b64decode(entry.content))
 
-    def post(self, request, fqid):
+    def get(self, request, fqid, format=None):
         try:
             entry = Entry.objects.get(fqid=fqid)
         except Entry.DoesNotExist:
@@ -337,6 +352,7 @@ class FQIDImageAPI(APIView):
 
 class CommentsAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
+    queryset = User.objects.all()
 
     def get(self, request, author_serial, entry_serial):
         try:
@@ -358,6 +374,7 @@ class CommentsAPI(APIView):
 
 class FQIDCommentsAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
+    queryset = User.objects.all()
 
     def get(self, request, fqid):
         try:
@@ -381,6 +398,7 @@ class FQIDCommentsAPI(APIView):
 class CommentedPaginatedAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticatedOrReadOnly]
+    queryset = User.objects.all()
 
     # NOTE: currently does not support remote accesses
     def get(self, request, author_serial):
@@ -439,6 +457,7 @@ class CommentedPaginatedAPI(APIView):
 
 class CommentedAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
+    queryset = User.objects.all()
 
     def get(self, request, author_serial, comment_serial):
         try:
@@ -461,6 +480,7 @@ class CommentedAPI(APIView):
 
 class FQIDCommentedAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
+    queryset = User.objects.all()
 
     def get(self, request, fqid):
         try:
@@ -482,6 +502,7 @@ class FQIDCommentedAPI(APIView):
 
 class InboxAPI(APIView):
     authentication_classes = [BasicAuthentication]
+    queryset = User.objects.all()
 
     def post_entry(self, request, author):
         return Response(status=status.HTTP_501_NOT_IMPLEMENTED)

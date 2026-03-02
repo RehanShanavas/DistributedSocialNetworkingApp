@@ -9,8 +9,8 @@ class AuthorSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Author
-        fields = ["fqid", "serial", "user", "github", "profile_image", 
-                  "description"]
+        fields = ["type", "fqid", "serial", "user", "github", "profile_image",
+                  "description", "display_name"]
 
 class LikeSerializer(serializers.ModelSerializer):
     type = serializers.CharField(default="like", read_only=True)
@@ -19,7 +19,7 @@ class LikeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Like
-        fields = ["fqid", "published"]
+        fields = ["type", "fqid", "published"]
 
 class LikesSerializer(serializers.Serializer):
     type = serializers.CharField(default="likes", read_only=True)
@@ -37,7 +37,7 @@ class CommentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Comment
-        fields = ["fqid", "content", "published"]
+        fields = ["type", "fqid", "content", "published"]
 
 class CommentsSerializer(serializers.Serializer):
     type = serializers.CharField(default="comments", read_only=True)
@@ -57,7 +57,7 @@ class EntrySerializer(serializers.ModelSerializer):
     class Meta:
         model = Entry
         fields = ["fqid", "serial", "title", "description", "content_type", 
-                  "content", "visbility", "published", "updated"]
+                  "content", "visbility", "published", "updated", "type"]
 
 class EntriesSerializer(serializers.Serializer):
     type = serializers.CharField(default="entries", read_only=True)

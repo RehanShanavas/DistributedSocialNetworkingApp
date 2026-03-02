@@ -2,7 +2,7 @@ from django.urls import path
 
 from . import views
 
-app_name = "authors"
+app_name = "api"
 
 urlpatterns = [
     path("authors/", views.AuthorsAPI.as_view(), name="authors"),

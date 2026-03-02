@@ -1,7 +1,7 @@
 from base64 import b64decode
 
 from authors.models import Author
-from django.core.paginator import Paginator
+from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.shortcuts import render
 from entries.models import Comment, Entry, Like
 from rest_framework import status
@@ -17,6 +17,11 @@ from social.services import (get_follow_requests, get_followings, is_following,
 from serializers import (AuthorSerializer, CommentSerializer,
                          CommentsSerializer, EntrySerializer, FollowSerializer,
                          LikeSerializer, LikesSerializer)
+from services import (make_comments_serializer, make_entry_serializer,
+                      make_friends_entries_serializer, make_likes_serializer,
+                      make_public_entries_serializer,
+                      make_unlisted_entries_serializer,
+                      paginated_author_comments)
 
 
 # Create your views here.
@@ -24,7 +29,7 @@ class SingleAuthorLocalAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticatedOrReadOnly]
 
-    def get(self, request, author_serial, format=None):
+    def get(self, request, author_serial):
         try:
             author = Author.objects.get(serial=author_serial)
         except Author.DoesNotExist:
@@ -34,7 +39,7 @@ class SingleAuthorLocalAPI(APIView):
 
         return Response(author_data, status=status.HTTP_200_OK)
 
-    def post(self, request, author_serial, format=None):
+    def post(self, request, author_serial):
         try:
             author = Author.objects.get(serial=author_serial)
         except Author.DoesNotExist:
@@ -54,7 +59,7 @@ class SingleAuthorLocalAPI(APIView):
 class AuthorsAPI(APIView):
     authentication_classes = [BasicAuthentication]
 
-    def get(self, request, format=None):
+    def get(self, request):
         page_num = request.query_params.get('page', None)
         authors_per_page = request.query_params.get('size', None)
 
@@ -72,7 +77,12 @@ class AuthorsAPI(APIView):
 
         pages = Paginator(Author.objects.all(), authors_per_page)
 
-        authors = AuthorSerializer(pages.get_page(page_num), many=True)
+        try:
+            author_page = pages.get_page(page_num)
+        except (PageNotAnInteger, EmptyPage):
+            return Response(status=status.HTTP_400_BAD_REQUEST)
+
+        authors = AuthorSerializer(author_page, many=True)
 
         return Response(authors.data, status=status.HTTP_200_OK)
 
@@ -80,7 +90,7 @@ class FollowingAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticated]
 
-    def get(self, request, serial, format=None):
+    def get(self, request, serial):
         try:
             author = Author.objects.get(serial=serial)
         except Author.DoesNotExist:
@@ -99,7 +109,7 @@ class FollowRequestCheckAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticated]
 
-    def get(self, request, serial, format=None):
+    def get(self, request, serial):
         try:
             author = Author.objects.get(serial=serial)
         except Author.DoesNotExist:
@@ -114,14 +124,11 @@ class FollowRequestCheckAPI(APIView):
 
         return Response(potential_followers.data, status=status.HTTP_200_OK)
 
-    def post(self, request, serial, format=None):
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
-
 class EntryLocalAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticatedOrReadOnly]
 
-    def get(self, request, author_serial, entry_serial, format=None):
+    def get(self, request, author_serial, entry_serial):
         try:
             author = Author.objects.get(serial=author_serial)
             entry = Entry.objects.get(serial=entry_serial, author=author)
@@ -133,37 +140,11 @@ class EntryLocalAPI(APIView):
             if author != requester:
                 return Response(status=status.HTTP_403_FORBIDDEN)
 
-        likes = Like.objects.filter(entry=entry).order_by("-published")
-        comments = Comment.objects.filter(entry=entry).order_by("-published")
-        likes_size = min(likes.count(), 5)
-        comments_size = min(comments.count(), 5)
-
-        like_serial = LikesSerializer(data={
-                                      "likes": likes[:5], 
-                                      "entry_id": entry.fqid,
-                                      "id": entry.fqid + "/likes",
-                                      "page_number": 1,
-                                      "size": likes_size,
-                                      "count": likes.count()
-                                      })
-        comments_serial = CommentsSerializer(data={
-                                             "comments": comments[:5],
-                                             "entry_id": entry.fqid,
-                                             "id": entry.fqid + "/comments",
-                                             "page_number": 1,
-                                             "size": comments_size,
-                                             "count": comments.count()
-                                             })
-
-        entry_serializer = EntrySerializer(entry, data={
-                                                  "author": author,
-                                                  "likes": likes,
-                                                  "comments": comments
-                                                  })
+        entry_serializer = make_entry_serializer(author, entry)
 
         return Response(entry_serializer.data, status=status.HTTP_200_OK)
 
-    def delete(self, request, author_serial, entry_serial, format=None):
+    def delete(self, request, author_serial, entry_serial):
         try:
             author = Author.objects.get(serial=author_serial)
             entry = Entry.objects.get(serial=entry_serial, author=author)
@@ -177,7 +158,7 @@ class EntryLocalAPI(APIView):
 
         return Response(status=status.HTTP_200_OK)
 
-    def put(self, request, author_serial, entry_serial, format=None):
+    def put(self, request, author_serial, entry_serial):
         try:
             author = Author.objects.get(serial=author_serial)
             entry = Entry.objects.get(serial=entry_serial, author=author)
@@ -204,7 +185,7 @@ class FQIDEntryAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticated]
 
-    def get(self, request, fqid, format=None):
+    def get(self, request, fqid):
         try:
             entry = Entry.objects.get(fqid=fqid)
         except Entry.DoesNotExist:
@@ -220,63 +201,62 @@ class FQIDEntryAPI(APIView):
             except (Author.DoesNotExist, AssertionError):
                 return Response(status=status.HTTP_403_FORBIDDEN)
 
-        likes = Like.objects.filter(entry=entry).order_by("-published")
-        comments = Comment.objects.filter(entry=entry).order_by("-published")
-        likes_size = min(likes.count(), 5)
-        comments_size = min(comments.count(), 5)
-
-        like_serial = LikesSerializer(data={
-                                      "likes": likes[:5], 
-                                      "entry_id": entry.fqid,
-                                      "id": entry.fqid + "/likes",
-                                      "page_number": 1,
-                                      "size": likes_size,
-                                      "count": likes.count()
-                                      })
-        comments_serial = CommentsSerializer(data={
-                                             "comments": comments[:5],
-                                             "entry_id": entry.fqid,
-                                             "id": entry.fqid + "/comments",
-                                             "page_number": 1,
-                                             "size": comments_size,
-                                             "count": comments.count()
-                                             })
-
-        entry_serializer = EntrySerializer(entry, data={
-                                                  "author": author,
-                                                  "likes": likes,
-                                                  "comments": comments
-                                                  })
-
+        entry_serializer = make_entry_serializer(entry.author, entry)
         return Response(entry_serializer.data, status=status.HTTP_200_OK)
 
 class EntryCreationAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticatedOrReadOnly]
 
-    def get(self, request, author_serial, format=None):
+    def get(self, request, author_serial):
+        page_num = request.query_params.get('page', None)
+        size = request.query_params.get('size', None)
+
+        if page_num is None or size is None:
+            return Response(status=status.HTTP_400_BAD_REQUEST)
+        try:
+            page_num = int(page_num)
+            authors_per_page = int(size)
+
+            if page_num < 1 or authors_per_page < 1:
+                raise ValueError
+
+        except ValueError:
+            return Response(status=status.HTTP_400_BAD_REQUEST)
+
         try:
             author = Author.objects.get(serial=author_serial)
         except Author.DoesNotExist:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
+        entry_serializer = None
         if not request.user.is_authenticated:
-            return Response(status=status.HTTP_200_OK)
+            entry_serializer = make_public_entries_serializer(author, 
+                                                              page_num, size)
 
-        if request.user.is_authenticated and request.user == author.user:
-            return Response(status=status.HTTP_200_OK)
+        elif request.user.is_authenticated and request.user == author.user:
+            entry_serializer = make_friends_entries_serializer(author,
+                                                               page_num, size)
+
+        if entry_serializer is not None:
+            return Response(entry_serializer, status=status.HTTP_200_OK)
 
         requester = Author.objects.get(user=request.user)
 
         if is_friend(requester, author):
-            return Response(status=status.HTTP_200_OK)
+            entry_serializer = make_friends_entries_serializer(author,
+                                                               page_num, size)
 
-        if is_following(requester, author):
-            return Response(status=status.HTTP_200_OK)
+        elif is_following(requester, author):
+            entry_serializer = make_unlisted_entries_serializer(author,
+                                                                page_num, size)
 
-        return Response(status=status.HTTP_400_BAD_REQUEST)
+        else:
+            entry_serializer = make_public_entries_serializer(author)
 
-    def post(self, request, author_serial, format=None):
+        return Response(entry_serializer.data, status = status.HTTP_200_OK)
+
+    def post(self, request, author_serial):
         try:
             author = Author.objects.get(serial=author_serial)
         except Author.DoesNotExist:
@@ -324,8 +304,27 @@ class ImageAPI(APIView):
 
         return self.get_image_request(request, entry)
 
-class FQIDImageAPI(ImageAPI):
+class FQIDImageAPI(APIView):
     authentication_classes = [BasicAuthentication]
+
+    def get_image_request(self, request, entry):
+        if entry.visibility == "FRIENDS":
+            try:
+                requester = Author.objects.get(user=request.user)
+
+                assert (is_friend(requester, entry.author) or 
+                        requester == entry.author)
+
+            except (Author.DoesNotExist, AssertionError):
+                return Response(status=status.HTTP_403_FORBIDDEN)
+
+        # Both our supported image types (png, jpeg) contain this format for the content type
+        if (not ("image" in entry.content_type) or 
+            not ("base64" in entry.content_type)):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        # Return the image binary so that it can be decoded at the endpoint into an image
+        return Response(b64decode(entry.content), status=status.HTTP_200_OK)
 
     def post(self, request, fqid):
         try:
@@ -333,7 +332,152 @@ class FQIDImageAPI(ImageAPI):
         except Entry.DoesNotExist:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        return super().get_image_request(request, entry)
+        return self.get_image_request(request, entry)
+
+class CommentsAPI(APIView):
+    authentication_classes = [BasicAuthentication, SessionAuthentication]
+
+    def get(self, request, author_serial, entry_serial):
+        try:
+            entry = Entry.objects.get(serial=entry_serial)
+        except Entry.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        if (entry.visibility == "FRIENDS"):
+            try:
+                requester = Author.objects.get(user=request.user)
+                assert(is_friend(requester, entry.author) or 
+                       requester == entry.author)
+            except (Author.DoesNotExist, AssertionError):
+                return Response(status=status.HTTP_403_FORBIDDEN)
+
+        comment_serializer = make_comments_serializer(entry)
+
+        return Response(comment_serializer.data, status=status.HTTP_200_OK)
+
+class FQIDCommentsAPI(APIView):
+    authentication_classes = [BasicAuthentication, SessionAuthentication]
+
+    def get(self, request, fqid):
+        try:
+            entry = Entry.objects.get(fqid=fqid)
+        except Entry.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        if (entry.visibility == "FRIENDS"):
+            try:
+                requester = Author.objects.get(user=request.user)
+                assert(is_friend(requester, entry.author) or 
+                       requester == entry.author)
+            except (Author.DoesNotExist, AssertionError):
+                return Response(status=status.HTTP_403_FORBIDDEN)
+
+        comment_serializer = make_comments_serializer(entry)
+
+        return Response(comment_serializer.data, status=status.HTTP_200_OK)
+
+
+class CommentedPaginatedAPI(APIView):
+    authentication_classes = [BasicAuthentication, SessionAuthentication]
+    permission_classes = [IsAuthenticatedOrReadOnly]
+
+    # NOTE: currently does not support remote accesses
+    def get(self, request, author_serial):
+        page_num = request.query_params.get('page', None)
+        size = request.query_params.get('size', None)
+
+        if page_num is None or size is None:
+            return Response(status=status.HTTP_400_BAD_REQUEST)
+        try:
+            page_num = int(page_num)
+            authors_per_page = int(size)
+
+            if page_num < 1 or authors_per_page < 1:
+                raise ValueError
+
+        except ValueError:
+            return Response(status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            author = Author.objects.get(serial=author_serial)
+        except Author.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        comments = paginated_author_comments(author, page_num, size)
+
+        return Response(comments.data, status=status.HTTP_200_OK)
+
+    def post(self, request, author_serial):
+        try:
+            author = Author.objects.get(serial=author_serial)
+        except Author.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        if (request.user != author.user):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        if (not ("type" in request.data) or 
+            request.data.get("type") != "comment"):
+            return Response(status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            entry = Entry.objects.get(fqid=request.data.get("entry"))
+            content = request.data.get("content")
+            comment = Comment.objects.create(
+                                             entry=entry
+                                             author=author
+                                             content=content
+                                            )
+
+            comment.save()
+
+        except (KeyError, Entry.DoesNotExist):
+            return Response(status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(status=status.HTTP_200_OK)
+
+class CommentedAPI(APIView):
+    authentication_classes = [BasicAuthentication, SessionAuthentication]
+
+    def get(self, request, author_serial, comment_serial):
+        try:
+            author = Author.objects.get(serial=author_serial)
+            comment = Comment.objects.get(id=comment_serial, author=author)
+        except (Comment.DoesNotExist, Author.DoesNotExist):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        if (comment.entry.visibility == "FRIENDS"):
+            try:
+                requester = Author.objects.get(user=request.user)
+                assert(is_friend(requester, author) or
+                       requester == author)
+            except (Author.DoesNotExist, AssertionError):
+                return Response(status=status.HTTP_403_FORBIDDEN)
+
+        comment_serializer = CommentSerializer(comment)
+
+        return Response(comment_serializer.data, status=status.HTTP_200_OK)
+
+class FQIDCommentedAPI(APIView):
+    authentication_classes = [BasicAuthentication, SessionAuthentication]
+
+    def get(self, request, fqid):
+        try:
+            comment = Comment.objects.get(fqid=fqid)
+        except Comment.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        if (comment.entry.visibility == "FRIENDS"):
+            try:
+                requester = Author.objects.get(user=request.user)
+                assert(is_friend(requester, comment.entry.author) or
+                       requester == comment.entry.author)
+            except (Author.DoesNotExist, AssertionError):
+                return Response(status=status.HTTP_403_FORBIDDEN)
+
+        comment_serializer = CommentSerializer(comment)
+
+        return Response(comment_serializer.data, status=status.HTTP_200_OK)
 
 class InboxAPI(APIView):
     authentication_classes = [BasicAuthentication]
@@ -350,7 +494,7 @@ class InboxAPI(APIView):
     def post_like(self, request, author):
         return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
 
-    def post(self, request, author_serial, format=None):
+    def post(self, request, author_serial):
         try:
             author = Author.objects.get(serial=author_serial)
         except Author.DoesNotExist:

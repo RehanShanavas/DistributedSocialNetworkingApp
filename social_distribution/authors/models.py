@@ -15,7 +15,7 @@ class Author(models.Model):
     profile_image = models.URLField(blank=True)
     description = models.TextField(blank=True)
 
-    fqid = models.CharField()
+    fqid = models.CharField(default="")
 
     def __str__(self):
         return self.display_name

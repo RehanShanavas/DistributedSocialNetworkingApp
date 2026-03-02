@@ -59,6 +59,13 @@ class EntrySerializer(serializers.ModelSerializer):
         fields = ["fqid", "serial", "title", "description", "content_type", 
                   "content", "visbility", "published", "updated"]
 
+class EntriesSerializer(serializers.Serializer):
+    type = serializers.CharField(default="entries", read_only=True)
+    entries = EntrySerializer(many=True, read_only=True)
+    page_number = serializers.IntegerField(min=1)
+    size = serializers.IntegerField(min=1)
+    count = serializers.IntegerField(min=0)
+
 class FollowSerializer(serializers.ModelSerializer):
     type = serializers.CharField(default="follow", read_only=True)
     actor = AuthorSerializer(read_only=True)

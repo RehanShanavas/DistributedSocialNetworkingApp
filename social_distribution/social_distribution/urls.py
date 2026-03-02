@@ -12,6 +12,11 @@ from social.views import (approve_follow, cancel_request, follow_requests_view,
                           followers_view, following_view, reject_follow,
                           send_follow_request, unfollow)
 
+from drf_spectacular.views import (
+    SpectacularAPIView,
+    SpectacularSwaggerView,
+    SpectacularRedocView,
+)
 
 def home(request):
     return render(request, "main/home.html")
@@ -61,4 +66,8 @@ urlpatterns = [
 
     path("followers/", followers_view, name="followers"),
     path("following/", following_view, name="following"),
+    
+    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+    path("api/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
 ]

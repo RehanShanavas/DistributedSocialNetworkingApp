@@ -21,7 +21,11 @@
         </div>
 
         <div class="profile-meta">
-            <h1 class="profile-name">{{ author.display_name }}</h1>
+            <h1 class="profile-name">{{ author.display_name }}
+              {% if is_friend %}
+              <span class="friend-badge">Friends</span>
+              {% endif %}
+            </h1>
 
             {% if author.github %}
                 <a class="github-link"

@@ -370,3 +370,12 @@ body {
 .auth-switch a:hover {
     text-decoration: underline;
 }
+
+.friend-badge {
+    background: #4CAF50;
+    color: white;
+    font-size: 0.8rem;
+    padding: 3px 8px;
+    border-radius: 12px;
+    margin-left: 10px;
+}

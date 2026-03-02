@@ -1,17 +1,6 @@
 
 # Followers & Following API – Fully Augmented Documentation
 
-This documentation is derived directly from:
-
-- followers.md :contentReference[oaicite:0]{index=0}  
-- serializers.py :contentReference[oaicite:1]{index=1}  
-- urls.py :contentReference[oaicite:2]{index=2}  
-- views.py :contentReference[oaicite:3]{index=3}  
-
-All authentication rules, permission enforcement, serialization structure, and relationship logic reflect the actual Django REST implementation.
-
----
-
 # Follow Object Specification
 
 Serialized via `FollowSerializer`.

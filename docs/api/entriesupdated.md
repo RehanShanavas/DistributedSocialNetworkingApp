@@ -1,18 +1,6 @@
 
 # Entries API – Fully Augmented Documentation
 
-This documentation is derived directly from:
-
-- entries.md :contentReference[oaicite:0]{index=0}  
-- serializers.py :contentReference[oaicite:1]{index=1}  
-- urls.py :contentReference[oaicite:2]{index=2}  
-- views.py :contentReference[oaicite:3]{index=3}  
-- services.py :contentReference[oaicite:4]{index=4}  
-
-All behavior, pagination, visibility enforcement, serialization structure, and authentication rules reflect the actual implementation.
-
----
-
 # Entry Object Specification
 
 Returned by `EntrySerializer`.

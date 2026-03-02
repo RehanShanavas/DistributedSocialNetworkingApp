@@ -1,16 +1,6 @@
 
 # Pagination – Fully Augmented Documentation
 
-This documentation is derived directly from:
-
-- pagination.md :contentReference[oaicite:0]{index=0}  
-- views.py :contentReference[oaicite:1]{index=1}  
-- services.py :contentReference[oaicite:2]{index=2}  
-
-All pagination rules, validation logic, error handling, and response structures strictly reflect the actual Django REST implementation.
-
----
-
 # Overview
 
 Pagination in this API:

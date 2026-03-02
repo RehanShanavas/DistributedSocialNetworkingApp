@@ -1,17 +1,6 @@
 
 # Inbox API – Fully Augmented Documentation
 
-This documentation is derived directly from:
-
-- inbox.md :contentReference[oaicite:0]{index=0}  
-- urls.py :contentReference[oaicite:1]{index=1}  
-- views.py :contentReference[oaicite:2]{index=2}  
-
-All behavior described below reflects the actual Django REST implementation.
-
-⚠️ IMPORTANT: The Inbox API currently exists as a stub and does not process any objects.
-
----
 
 # Endpoint
 

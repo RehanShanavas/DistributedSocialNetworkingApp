@@ -1,17 +1,5 @@
 # Authors API – Fully Augmented Documentation
 
-This documentation is derived directly from:
-
-- authors.md :contentReference[oaicite:0]{index=0}  
-- serializers.py :contentReference[oaicite:1]{index=1}  
-- urls.py :contentReference[oaicite:2]{index=2}  
-- views.py :contentReference[oaicite:3]{index=3}  
-- services.py :contentReference[oaicite:4]{index=4}  
-
-All behavior, authentication rules, pagination logic, visibility rules, and serializers are based strictly on the implementation.
-
----
-
 # Author Object Specification
 
 Returned by `AuthorSerializer`.

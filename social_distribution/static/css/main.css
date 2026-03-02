@@ -3,11 +3,24 @@ body {
     margin: 0;
     font-family: 'Iceberg', sans-serif;
     background: #242324;
+    color: #eee;
 }
 
 .layout {
     display: flex;
     height: 100vh;
+}
+
+h1 {
+    color: #ff105c; /* pastel red */
+}
+
+h2, h3 {
+    color: #d0d1dc;
+}
+
+strong {
+    color: #eeebf7;
 }
 
 /* Sidebar */
@@ -62,7 +75,7 @@ body {
 .content {
     flex: 1;
     padding: 20px;
-    background: #f4f4f4;
+    background: #242324;
 }
 
 /* Feed */
@@ -74,7 +87,7 @@ body {
 
 /* Post card */
 .post-frame {
-    background: white;
+    background: #171717;
     padding: 20px;
     border-radius: 8px;
     box-shadow: 0 2px 6px rgba(0,0,0,0.08);
@@ -110,7 +123,7 @@ body {
 
 .post-desc {
     font-size: 0.95rem;
-    color: #333;
+    color: #d8dadd;
     line-height: 1.5;
     margin: 10px 0;
 }
@@ -172,18 +185,31 @@ body {
 
 /* User frames */
 .user-frame {
-    background: white;
-    padding: 15px;
-    margin-bottom: 10px;
-    border-radius: 6px;
+    background: #1a1a1b;
+    padding: 14px 18px;
+    margin-bottom: 12px;
+    border-radius: 10px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    transition: box-shadow 0.2s ease;
+    transition: all 0.25s ease;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.1);
 }
 
 .user-frame:hover {
-    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.25);
+}
+
+.user-link {
+    font-weight: 600;
+    font-size: 1rem;
+    color: #e0e7e9;
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+
+.user-link:hover {
+    color: #9db3e1;
 }
 
 /* Buttons inside user-frame [for follow requests] */
@@ -205,11 +231,13 @@ body {
 }
 
 .btn.approve {
-    background-color: #a0f0a0;
+    background-color: #28ec28;
+    font-weight: bold;
 }
 
 .btn.reject {
-    background-color: #f0a0a0;
+    background-color: #f3123f;
+    font-weight: bold;
 }
 
 .btn:hover {
@@ -267,28 +295,61 @@ body {
 .profile-name {
     margin: 0;
     font-size: 1.8rem;
+    color: #d0d1dc;
 }
 
-.github-link {
-    font-size: 0.85rem;
-    font-weight: normal;
-    text-decoration: none;
-    color: #623ed0;
+.edit-profile-link {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    width: fit-content;
+    padding: 4px 10px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-decoration: none;
+    color: #fff;
+    background-color: #8e68ff;
+    border-radius: 6px;
+    border: 1px solid #8e68ff;
+    transition: all 0.2s ease;
+    max-width: max-content;
+}
+
+.edit-profile-link:hover {
+    background-color: #7b50d0;
+    border-color: #7b50d0;
+    transform: translateY(-2px);
+}
+
+.github-link {
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-decoration: none;
+    color: #ff105c;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border: 1px solid #ff105c;
+    border-radius: 6px;
+    transition: all 0.2s ease;
+    background: rgba(255,16,92,0.05);
 }
 
 .github-link:hover {
-    text-decoration: underline;
+    background: rgba(255,16,92,0.15);
+    color: #e6004d;
+    transform: translateY(-2px);
+}
+
+.github-link .github-icon {
+    font-size: 1.1rem;
 }
 
 .profile-description {
     margin-top: 16px;
     font-size: 1rem;
     line-height: 1.5;
-    color: #444;
+    color: #bbc2c7;
 }
 
 /* Forms */
@@ -348,7 +409,137 @@ body {
 }
 
 .btn-cancel {
-    color: #555;
+    color: #ff0a0a;
     padding: 9px 10px;
     text-decoration: none;
+}
+
+.btn-cancel:hover {
+    color: rgb(233, 190, 190);
+}
+
+/* ==========================
+   Auth Pages (Login / Sign Up)
+   ========================== */
+
+.auth-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    background: #242324; /* match your body background */
+    padding: 20px;
+}
+
+.auth-card {
+    background: #1f1f1f; /* darker card to pop from bg */
+    border-radius: 12px;
+    padding: 40px 30px;
+    width: 100%;
+    max-width: 400px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.auth-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.4);
+}
+
+.auth-header {
+    text-align: center;
+    margin-bottom: 32px;
+}
+
+.auth-logo {
+    font-family: 'Iceberg', sans-serif;
+    font-size: 2.2rem;
+    color: #ff105c; /* accent color */
+    margin: 0 0 8px 0;
+    letter-spacing: 2px;
+}
+
+.auth-subtitle {
+    color: #ccc;
+    font-size: 0.95rem;
+    margin: 0;
+}
+
+/* Forms */
+.auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.auth-field {
+    display: flex;
+    flex-direction: column;
+}
+
+.auth-field label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #eee;
+    margin-bottom: 6px;
+}
+
+.auth-field input,
+.auth-field textarea {
+    padding: 10px 12px;
+    border-radius: 6px;
+    border: 1px solid #555;
+    background: #2b2b2b;
+    color: #fff;
+    font-size: 0.95rem;
+    transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.auth-field input:focus,
+.auth-field textarea:focus {
+    outline: none;
+    border-color: #ff105c;
+    background: #323232;
+}
+
+.auth-error {
+    font-size: 0.8rem;
+    color: #ff6b6b;
+    margin-top: 4px;
+}
+
+/* Submit Button */
+.auth-btn {
+    padding: 12px 20px;
+    border: none;
+    border-radius: 6px;
+    background: #ff105c;
+    color: white;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, transform 0.15s ease;
+}
+
+.auth-btn:hover {
+    background: #e6004d;
+}
+
+.auth-switch {
+    text-align: center;
+    margin-top: 20px;
+    font-size: 0.85rem;
+    color: #aaa;
+}
+
+.auth-switch a {
+    color: #ff105c;
+    font-weight: 600;
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+
+.auth-switch a:hover {
+    color: #e6004d;
+    text-decoration: underline;
 }

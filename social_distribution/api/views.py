@@ -217,7 +217,7 @@ class FQIDEntryAPI(APIView):
 
         entry_serializer = make_entry_serializer(entry.author, entry)
 
-        if entry_serializer is not None and entry_serializer.is_valid():
+        if entry_serializer is not None:
             return Response(entry_serializer.data, status=status.HTTP_200_OK)
 
         return Response(status=status.HTTP_404_NOT_FOUND)
@@ -257,7 +257,7 @@ class EntryCreationAPI(APIView):
             entry_serializer = make_friends_entries_serializer(author,
                                                                page_num, size)
 
-        if entry_serializer is not None and entry_serializer.is_valid():
+        if entry_serializer is not None:
             return Response(entry_serializer.data, status=status.HTTP_200_OK)
 
         requester = Author.objects.get(user=request.user)
@@ -274,7 +274,7 @@ class EntryCreationAPI(APIView):
             entry_serializer = make_public_entries_serializer(author, page_num,
                                                               size)
 
-        if entry_serializer is not None and entry_serializer.is_valid():
+        if entry_serializer is not None:
             return Response(entry_serializer.data, status = status.HTTP_200_OK)
 
         return Response(status=status.HTTP_404_NOT_FOUND)

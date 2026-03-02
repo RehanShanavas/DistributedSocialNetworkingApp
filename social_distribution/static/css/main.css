@@ -419,6 +419,19 @@ button:active {
     color: #bbc2c7;
 }
 
+
+.friend-badge {
+    display: inline-block;
+    margin-left: 12px;
+    padding: 2px 6px;
+    font-size: 0.65rem; /* smaller font */
+    font-weight: 600;
+    color: #064d00; /* dark green text */
+    background-color: #28a745; /* green background */
+    border-radius: 6px; /* subtle rounded corners */
+    vertical-align: middle;
+}
+
 /* Forms */
 .form-group {
     margin-bottom: 14px;

@@ -43,7 +43,7 @@
             <!-- =====================
                  Follow / Unfollow (other profile only)
                  ===================== -->
-            {% if not is_me %}
+            <!-- {% if not is_me %}
                 {% if is_following %}
                     <a href="{% url 'social:unfollow' author.serial %}"
                        class="edit-profile-link">
@@ -55,8 +55,22 @@
                         Follow
                     </a>
                 {% endif %}
-            {% endif %}
-            
+            {% endif %} -->
+            {% if not is_me %}
+    <button id="follow-btn"
+            data-serial="{{ author.serial }}"
+            class="edit-profile-link">
+
+        {% if follow_status == "ACCEPTED" %}
+            Following
+        {% elif follow_status == "PENDING" %}
+            Requested
+        {% else %}
+            Follow
+        {% endif %}
+
+    </button>
+{% endif %}
         </div>
     </div>
 
@@ -102,6 +116,27 @@
     {% endfor %}
 
 </div>
+<script>
+const btn = document.getElementById("follow-btn");
+
+if (btn) {
+    btn.addEventListener("click", function () {
+        const serial = btn.dataset.serial;
+
+        fetch(`/social/toggle/${serial}/`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === "PENDING") {
+                    btn.innerText = "Requested";
+                } else if (data.status === "ACCEPTED") {
+                    btn.innerText = "Following";
+                } else {
+                    btn.innerText = "Follow";
+                }
+            });
+    });
+}
+</script>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.3.1/dist/purify.min.js"></script>
 <script>
@@ -109,5 +144,6 @@
     document.querySelectorAll('.md-output').forEach(function(el) {
         el.innerHTML = DOMPurify.sanitize(marked.parse(el.dataset.content));
     });
+
 </script>
 {% endblock %}

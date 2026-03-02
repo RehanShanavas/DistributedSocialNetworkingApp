@@ -13,4 +13,6 @@ urlpatterns = [
 
     path("followers/", followers_view, name="followers"),
     path("following/", following_view, name="following"),
+    
+    path("toggle/<uuid:author_serial>/", toggle_follow, name="toggle_follow"),
 ]

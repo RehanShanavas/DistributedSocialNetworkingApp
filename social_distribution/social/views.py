@@ -2,6 +2,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from authors.models import Author
 from .models import Follow
+from django.http import JsonResponse
 
 
 @login_required
@@ -117,3 +118,24 @@ def cancel_request(request, author_serial):
     ).delete()
 
     return redirect("authors:public_profile", author_serial=author_serial)
+
+
+@login_required
+def toggle_follow(request, author_serial):
+    actor = request.user.author
+    target = get_object_or_404(Author, serial=author_serial)
+
+    follow = Follow.objects.filter(actor=actor, target=target).first()
+
+    if follow:
+        if follow.status == "ACCEPTED":
+            follow.delete()
+            return JsonResponse({"status": "NONE"})
+        elif follow.status == "PENDING":
+            follow.delete()
+            return JsonResponse({"status": "NONE"})
+    else:
+        Follow.objects.create(actor=actor, target=target, status="PENDING")
+        return JsonResponse({"status": "PENDING"})
+
+    return JsonResponse({"status": "NONE"})

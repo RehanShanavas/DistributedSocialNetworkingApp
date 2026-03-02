@@ -5,6 +5,7 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from entries.models import Entry
 from social.services import is_following
+from social.models import Follow
 
 from .forms import SignUpForm
 from .models import Author
@@ -24,13 +25,12 @@ def signup_view(request):
                 description=form.cleaned_data.get("description", ""),
             )
 
-            # Helps show that the user is not logged in yet,
-            # and they may not be able to login becaue they aren't admin verified yet
             return redirect("/accounts/login/")
     else:
         form = SignUpForm()
 
     return render(request, "registration/signup.html", {"form": form})
+
 
 def public_profile_view(request, author_serial):
     author = get_object_or_404(Author, serial=author_serial)
@@ -41,14 +41,18 @@ def public_profile_view(request, author_serial):
         .order_by("-updated")
     )
 
+    follow_status = "NONE"
     is_me = False
-    is_following_user = False
 
     if request.user.is_authenticated:
         try:
             me = request.user.author
             is_me = me == author
-            is_following_user = is_following(me, author)
+
+            follow = Follow.objects.filter(actor=me, target=author).first()
+
+            if follow:
+                follow_status = follow.status  
         except Author.DoesNotExist:
             pass
 
@@ -59,10 +63,10 @@ def public_profile_view(request, author_serial):
             "author": author,
             "public_entries": public_entries,
             "is_me": is_me,
-            "is_following": is_following_user,
+            "follow_status": follow_status,
         },
     )
-
+    
 @login_required
 def my_profile_redirect(request):
     try:
@@ -89,36 +93,6 @@ def edit_profile_view(request):
 
     return render(request, "authors/edit_profile.html", {"form": form})
 
-
-# def search_view(request):
-#     query = request.GET.get("q", "").strip()
-
-#     users = []
-
-#     if query:
-#         users = Author.objects.filter(
-#             Q(display_name__icontains=query) |
-#             Q(github__icontains=query)
-#         ).order_by("display_name")
-
-#     return render(
-#         request,
-#         "main/search.html",   
-#         {
-#             "users": users,
-#             "query": query,
-#         }
-#     )
-# def search_view(request):
-#     query = request.GET.get("q", "").strip()
-
-#     print("SEARCH QUERY:", query)   
-
-#     users = []
-#     if query:
-#         users = Author.objects.filter(display_name__icontains=query)
-
-#     return render(request, "main/search.html", {"users": users, "query": query})
 
 def search_view(request):
     query = request.GET.get("q", "").strip()

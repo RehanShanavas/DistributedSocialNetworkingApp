@@ -1,71 +1,55 @@
-# Authors API Documentation
+# Authors API – Fully Augmented Documentation
 
-This document describes all **Author-related endpoints** implemented in this application.
-The API is part of a **social blogging platform** built with Django REST Framework.
-
-All behavior, fields, permissions, and responses described here are derived **directly from the implementation**.
-
----
-
-## Author Object
-
-### Serialized Author Fields
+# Author Object Specification
 
 Returned by `AuthorSerializer`.
 
-| Field | Type | Description |
-|-----|-----|------------|
-| `type` | string | Always `"author"` |
-| `fqid` | string | Fully-qualified author ID |
-| `serial` | UUID | Local author UUID |
-| `user` | int | Django User ID |
-| `github` | string \| null | GitHub profile URL |
-| `profile_image` | string \| null | Profile image URL |
-| `description` | string \| null | Author bio/description |
-| `display_name` | string | Public display name |
+| Field | Type | Example | Purpose |
+|--------|--------|-----------|------------|
+| type | string (constant) | "author" | Identifies the object type. Always `"author"`. |
+| fqid | string (URL) | "http://localhost:8000/api/authors/123" | Fully qualified ID used for federation and remote referencing. |
+| serial | UUID | "550e8400-e29b-41d4-a716-446655440000" | Local unique identifier for the author. Used in URL paths. |
+| user | integer | 3 | Django User ID associated with this author. Internal mapping to authentication system. |
+| github | string \| null | "https://github.com/alice" | Optional GitHub profile URL. |
+| profile_image | string \| null | "https://example.com/image.png" | Optional profile image URL. |
+| description | string \| null | "CS student" | Author bio/description. |
+| display_name | string | "Alice" | Public display name shown on posts and comments. |
 
 ---
 
-## Authentication Overview
+# 1. GET All Authors (Paginated)
 
-| Endpoint | Authentication | Notes |
-|------|---------------|------|
-| List authors | HTTP Basic | Required |
-| Get author | Optional | Public read |
-| Update author | Required | Must be author |
-| Following APIs | Required | Must be author |
-
-Authentication mechanisms used:
-- HTTP Basic Authentication
-- Session Authentication (where applicable)
-
----
-
-## Get All Authors (Paginated)
-
-### Endpoint
-
-```
+Endpoint:
 GET /api/authors/?page=<page>&size=<size>
-```
 
-### Authentication
-- **Required** (HTTP Basic)
+Authentication:
+Required (HTTP Basic)
 
-### Query Parameters
+## When to Use
 
-| Name | Type | Required |
-|----|----|---------|
-| `page` | int | Yes |
-| `size` | int | Yes |
+Use this endpoint when:
+- An admin or authenticated system wants to list all local authors.
+- Building discovery features.
+- Implementing federation synchronization.
 
-Both values must be integers ≥ 1.
+Do NOT use this endpoint for:
+- Getting a single author.
+- Fetching author entries.
 
-### Behavior
-- Returns a paginated list of **all authors registered on this node**
-- Invalid or missing pagination returns `400 Bad Request`
+## How to Use
 
-### Example Response
+Query Parameters:
+
+| Parameter | Type | Required | Example | Purpose |
+|------------|--------|-----------|-----------|------------|
+| page | integer ≥ 1 | Yes | 1 | Page number to retrieve |
+| size | integer ≥ 1 | Yes | 10 | Number of authors per page |
+
+Example Request:
+
+GET /api/authors/?page=1&size=5
+
+Example Response:
 
 ```json
 [
@@ -82,31 +66,46 @@ Both values must be integers ≥ 1.
 ]
 ```
 
-### Error Codes
+## Pagination Behavior
 
-| Status | Reason |
-|------|-------|
+- page and size are mandatory.
+- If missing or invalid → 400 Bad Request.
+- Uses Django Paginator internally.
+- No metadata returned (only list).
+
+## Error Codes
+
+| Status | Meaning |
+|--------|----------|
 | 400 | Invalid or missing pagination |
 | 401 | Authentication required |
 
 ---
 
-## Get Single Author (Local)
+# 2. GET Single Author
 
-### Endpoint
-
-```
+Endpoint:
 GET /api/authors/{author_serial}/
-```
 
-### Authentication
-- Optional
+Authentication:
+Optional (read-only allowed)
 
-### Behavior
-- Retrieves a **single local author** by UUID
-- Publicly readable
+## When to Use
 
-### Example Response
+Use when:
+- Viewing a profile.
+- Rendering author card.
+- Resolving author references.
+
+## How to Use
+
+Path Parameter:
+
+| Parameter | Type | Example | Purpose |
+|------------|--------|-----------|------------|
+| author_serial | UUID | 550e8400-e29b-41d4-a716-446655440000 | Identifies author |
+
+Example Response:
 
 ```json
 {
@@ -121,27 +120,49 @@ GET /api/authors/{author_serial}/
 }
 ```
 
-### Errors
+## Why This Endpoint Exists
 
-| Status | Reason |
-|------|-------|
+- Allows public profile viewing.
+- Supports federation lookup.
+- Separates listing from single lookup for clarity.
+
+## Errors
+
+| Status | Meaning |
+|--------|----------|
 | 404 | Author not found |
 
 ---
 
-## Update Author Profile
+# 3. PUT Update Author Profile
 
-### Endpoint
-
-```
+Endpoint:
 PUT /api/authors/{author_serial}/
-```
 
-### Authentication
-- Required
-- Must be authenticated **as the author**
+Authentication:
+Required  
+Must be the same user as the author.
 
-### Request Body
+## When to Use
+
+Use when:
+- Updating profile information.
+- Editing bio, GitHub link, image, display name.
+
+Do NOT use for:
+- Partial updates (PATCH not implemented).
+- Updating another author.
+
+## Request Body Specification
+
+| Field | Type | Example | Required | Purpose |
+|--------|--------|-----------|------------|------------|
+| display_name | string | "New Name" | Yes | Updates public name |
+| github | string \| null | "https://github.com/new" | Optional | Updates GitHub |
+| profile_image | string \| null | "https://example.com/image.png" | Optional | Updates image |
+| description | string \| null | "Updated bio" | Optional | Updates bio |
+
+Example:
 
 ```json
 {
@@ -152,36 +173,44 @@ PUT /api/authors/{author_serial}/
 }
 ```
 
-### Behavior
-- Updates author profile fields
-- Partial updates are **not supported** (fields are read directly)
+## Response
 
-### Errors
+200 OK (empty body)
 
-| Status | Reason |
-|------|-------|
+## Errors
+
+| Status | Meaning |
+|--------|----------|
 | 403 | Not the author |
 | 404 | Author not found |
 | 400 | Invalid request body |
 
 ---
 
-## Get Following List
+# 4. GET Following List
 
-### Endpoint
-
-```
+Endpoint:
 GET /api/authors/{serial}/following
-```
 
-### Authentication
-- Required
-- Must be authenticated **as the author**
+Authentication:
+Required  
+Must be the same author.
 
-### Behavior
-- Returns authors that this author is following
+## When to Use
 
-### Example Response
+Use when:
+- Showing who an author follows.
+- Rendering social graph.
+- Building follower/following UI.
+
+## How It Works
+
+Internally uses:
+get_followings(author) :contentReference[oaicite:5]{index=5}
+
+Returns serialized authors.
+
+Example Response:
 
 ```json
 [
@@ -198,32 +227,38 @@ GET /api/authors/{serial}/following
 ]
 ```
 
-### Errors
+## Errors
 
-| Status | Reason |
-|------|-------|
+| Status | Meaning |
+|--------|----------|
 | 403 | Not the author |
 | 404 | Author not found |
 
 ---
 
-## Get Follow Requests
+# 5. GET Follow Requests
 
-### Endpoint
-
-```
+Endpoint:
 GET /api/authors/{serial}/follow_requests
-```
 
-### Authentication
-- Required
-- Must be authenticated **as the author**
+Authentication:
+Required  
+Must be the same author.
 
-### Behavior
-- Returns authors who have sent follow requests
-- Uses the social follow system
+## When to Use
 
-### Example Response
+Use when:
+- Building follow approval UI.
+- Checking pending follow requests.
+
+## Behavior
+
+Internally calls:
+get_follow_requests(author) :contentReference[oaicite:6]{index=6}
+
+Returns serialized author list.
+
+## Example Response
 
 ```json
 [
@@ -240,9 +275,37 @@ GET /api/authors/{serial}/follow_requests
 ]
 ```
 
-### Errors
+## Errors
 
-| Status | Reason |
-|------|-------|
+| Status | Meaning |
+|--------|----------|
 | 403 | Not the author |
 | 404 | Author not found |
+
+---
+
+# Interesting Implementation Details
+
+1. Pagination must be explicitly provided — no defaults.
+2. PUT does not return updated object — only status.
+3. Author ownership is strictly enforced via author.user == request.user.
+4. Authentication uses BasicAuthentication and SessionAuthentication.
+5. Author listing returns raw list (no wrapper object).
+6. No PATCH support.
+7. No DELETE support for authors.
+8. Follow APIs require strict identity match (no admin override).
+
+---
+
+# Summary
+
+This Authors API:
+
+- Enforces strict identity ownership for modifications.
+- Uses mandatory pagination.
+- Supports public profile viewing.
+- Implements social graph via following and follow requests.
+- Serializes authors consistently via AuthorSerializer.
+- Has clear separation between listing, single view, and social endpoints.
+
+All documentation above directly matches the implementation.

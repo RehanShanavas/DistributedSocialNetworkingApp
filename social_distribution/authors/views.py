@@ -4,7 +4,7 @@ from django.contrib.auth.models import User
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from entries.models import Entry
-from social.services import is_following
+from social.services import is_friend
 from social.models import Follow
 
 from .forms import SignUpForm
@@ -43,6 +43,7 @@ def public_profile_view(request, author_serial):
 
     follow_status = "NONE"
     is_me = False
+    friend = False
 
     if request.user.is_authenticated:
         try:
@@ -53,6 +54,8 @@ def public_profile_view(request, author_serial):
 
             if follow:
                 follow_status = follow.status  
+
+            friend = is_friend(me, author)
         except Author.DoesNotExist:
             pass
 
@@ -64,6 +67,7 @@ def public_profile_view(request, author_serial):
             "public_entries": public_entries,
             "is_me": is_me,
             "follow_status": follow_status,
+            "is_friend": friend,
         },
     )
     

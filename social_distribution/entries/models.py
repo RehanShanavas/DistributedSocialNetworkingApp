@@ -28,6 +28,7 @@ class Entry(models.Model):
     published = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)
 
+    @property
     def fqid(self):
         return f"http://localhost:8000/api/authors/{self.author.serial}/entries/{self.serial}"
 
@@ -37,9 +38,14 @@ class Entry(models.Model):
 class Like(models.Model):
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name='likes')
     author = models.ForeignKey(Author, on_delete=models.CASCADE)
+    published = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         unique_together = ('entry', 'author')  # prevents duplicate likes
+
+    @property
+    def fqid(self):
+        return f"http://localhost:8000/api/authors/{self.author.serial}/liked/{self.id}"
 
 
 class Comment(models.Model):
@@ -50,3 +56,7 @@ class Comment(models.Model):
 
     class Meta:
         ordering = ['-published']  # newest first by default
+
+    @property
+    def fqid(self):
+        return f"http://localhost:8000/api/authors/{self.author.serial}/commented/{self.id}"

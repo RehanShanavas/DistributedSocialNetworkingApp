@@ -1,0 +1,65 @@
+from rest_framework import serializers
+from authors.models import Author
+from entries.models import Entry, Like, Comment
+from social.models import Follow
+
+class AuthorSerializer(serializers.ModelSerializer):
+    type = serializers.CharField(default="author", read_only=True)
+
+    class Meta:
+        model = Author
+        fields = ["fqid", "serial", "user", "github", "profile_image", 
+                  "description"]
+
+class EntrySerializer(serializers.ModelSerializer):
+    type = serializers.CharField(default="entry", read_only=True)
+    author = AuthorSerializer(read_only=True)
+
+    class Meta:
+        model = Entry
+        fields = ["fqid", "serial", "title", "description", "content_type", 
+                  "content", "visbility", "published", "updated"]
+
+class LikeSerializer(serializers.ModelSerializer):
+    type = serializers.CharField(default="like", read_only=True)
+    author = AuthorSerializer(read_only=True)
+    object = serializers.CharField(source="entry.fqid")
+
+    class Meta:
+        model = Like
+        fields = ["fqid", "published"]
+
+class LikesSerializer(serializers.Serializer):
+    type = serializers.CharField(default="likes", read_only=True)
+    likes = LikeSerializer(many=True, read_only=True)
+    entry_id = serializers.CharField()
+    id = serializers.CharField()
+    page_number = serializers.IntegerField(min=1)
+    size = serializers.IntegerField(min=1)
+    count = serializers.IntegerField(min=0)
+
+class CommentSerializer(serializers.ModelSerializer):
+    type = serializers.CharField(default="comment", read_only=True)
+    author = AuthorSerializer(read_only=True)
+    object = serializers.CharField(source="entry.fqid")
+
+    class Meta:
+        model = Comment
+        fields = ["fqid", "content", "published"]
+
+class CommentsSerializer(serializers.Serializer):
+    type = serializers.CharField(default="comments", read_only=True)
+    comments = CommentSerializer(many=True, read_only=True)
+    entry_id = serializers.CharField()
+    id = serializers.CharField()
+    page_number = serializers.IntegerField(min=1)
+    size = serializers.IntegerField(min=1)
+    count = serializers.IntegerField(min=0)
+
+class FollowSerializer(serializers.ModelSerializer):
+    type = serializers.CharField(default="follow", read_only=True)
+    actor = AuthorSerializer(read_only=True)
+    target = AuthorSerializer(read_only=True)
+
+    class Meta:
+        model = Follow

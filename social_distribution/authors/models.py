@@ -18,6 +18,7 @@ class Author(models.Model):
     def __str__(self):
         return self.display_name
 
+    @property
     def fqid(self):
         return f"http://localhost:8000/api/authors/{self.serial}"
 

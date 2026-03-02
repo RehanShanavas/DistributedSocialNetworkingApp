@@ -12,6 +12,9 @@ def is_friend(a, b):
     )
 
 
+def get_follow_requests(a):
+    return Follow.objects.fitler(target=a, status="PENDING")
+
 def get_followings(a):
     return Follow.objects.filter(actor=a, status="ACCEPTED")
 

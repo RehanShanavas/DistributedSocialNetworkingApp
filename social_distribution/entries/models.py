@@ -28,7 +28,7 @@ class Entry(models.Model):
     published = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)
 
-    fqid = models.CharField()
+    fqid = models.CharField(default="")
 
     def save(self, *args, **kwargs):
         prefix = "http://localhost:8000/api/authors/"
@@ -43,7 +43,7 @@ class Like(models.Model):
     author = models.ForeignKey(Author, on_delete=models.CASCADE)
     published = models.DateTimeField(auto_now_add=True)
 
-    fqid = models.CharField()
+    fqid = models.CharField(default="")
 
     class Meta:
         unique_together = ('entry', 'author')  # prevents duplicate likes

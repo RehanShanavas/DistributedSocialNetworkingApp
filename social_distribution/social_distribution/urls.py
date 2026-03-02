@@ -5,6 +5,8 @@ from django.contrib.auth import logout as auth_logout
 from django.contrib.auth.views import LoginView
 from django.shortcuts import redirect, render
 from django.urls import include, path
+from drf_spectacular.views import (SpectacularAPIView, SpectacularRedocView,
+                                   SpectacularSwaggerView)
 from entries.views import (entry_comment, entry_create, entry_delete,
                            entry_detail, entry_edit, entry_image, entry_like,
                            entry_list)
@@ -12,11 +14,6 @@ from social.views import (approve_follow, cancel_request, follow_requests_view,
                           followers_view, following_view, reject_follow,
                           send_follow_request, unfollow)
 
-from drf_spectacular.views import (
-    SpectacularAPIView,
-    SpectacularSwaggerView,
-    SpectacularRedocView,
-)
 
 def home(request):
     return render(request, "main/home.html")
@@ -42,6 +39,7 @@ class LoginAndVerifyView(LoginView):
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("authors/", include("authors.urls")),
+    path("api/", include("api.urls")),
     path("accounts/logout/", logout_view, name="logout"),  
     path("accounts/login/", LoginAndVerifyView.as_view(), name="login"),
     path("accounts/", include("django.contrib.auth.urls")),

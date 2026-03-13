@@ -3,6 +3,7 @@ from base64 import b64decode
 from authors.models import Author
 from django.contrib.auth.models import User
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
+from django.db.utils import IntegrityError
 from django.http import HttpResponse
 from django.shortcuts import render
 from entries.models import Comment, Entry, Like
@@ -55,15 +56,20 @@ class SingleAuthorLocalAPI(APIView):
         if author.user != request.user:
             return Response(status=status.HTTP_403_FORBIDDEN)
 
+        attributes = ["display_name", "github", "profile_image", 
+                      "description"]
+        api_keys = ["displayName", "github", "profileImage", "description"]
+        for i in range(len(attributes)):
+            if api_keys[i] not in request.data:
+                continue
+
+            setattr(author, attributes[i], request.data.get(api_keys[i]))
+
         try:
-            author.display_name = request.data.get("display_name")
-            author.github = request.data.get("github")
-            author.profile_image = request.data.get("profile_image")
-            author.description = request.data.get("description")
-        except KeyError:
+            author.save()
+        except IntegrityError:
             return Response(status=status.HTTP_400_BAD_REQUEST)
 
-        author.save()
         return Response(status=status.HTTP_200_OK)
 
 

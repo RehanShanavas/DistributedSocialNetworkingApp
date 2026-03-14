@@ -1,8 +1,9 @@
 import uuid
 
-from authors.models import Author
 from django.contrib.auth.models import User
 from django.db import models
+
+from authors.models import Author
 
 
 class Entry(models.Model):
@@ -39,6 +40,7 @@ class Entry(models.Model):
         return f"{self.author}: {self.title}"
 
 class Like(models.Model):
+    serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name='likes')
     author = models.ForeignKey(Author, on_delete=models.CASCADE)
     published = models.DateTimeField(auto_now_add=True)
@@ -50,22 +52,25 @@ class Like(models.Model):
 
     def save(self, *args, **kwargs):
         prefix = "http://localhost:8000/api/authors/"
-        self.fqid = prefix + f"{self.author.serial}/liked/{self.id}"
+        self.fqid = prefix + f"{self.author.serial}/liked/{self.serial}"
         super(Like, self).save(*args, **kwargs)
 
     def __str__(self):
         return f"({self.entry}) {self.id}"
 
 class Comment(models.Model):
+    serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name='comments')
     author = models.ForeignKey(Author, on_delete=models.CASCADE)
     content = models.TextField()
     published = models.DateTimeField(auto_now_add=True)
+
+    fqid = models.CharField(default="")
 
     class Meta:
         ordering = ['-published']  # newest first by default
 
     def save(self, *args, **kwargs):
         prefix = "http://localhost:8000/api/authors/"
-        self.fqid = prefix + f"{self.author.serial}/commented/{self.id}"
+        self.fqid = prefix + f"{self.author.serial}/commented/{self.serial}"
         super(Comment, self).save(*args, **kwargs)

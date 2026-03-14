@@ -1,11 +1,13 @@
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
-
-from api.serializers import (CommentsSerializer, EntriesSerializer,
-                             EntrySerializer, LikesSerializer)
+from django.forms.models import model_to_dict
 from entries.models import Comment, Like
 from entries.services import (get_friends_author_access,
                               get_public_author_access,
                               get_unlisted_author_access)
+
+from api.serializers import (AuthorSerializer, CommentSerializer,
+                             CommentsSerializer, EntriesSerializer,
+                             EntrySerializer, LikeSerializer, LikesSerializer)
 
 
 def make_likes_serializer(entry):
@@ -71,15 +73,21 @@ def make_paginated_likes(entry, page_num, size):
     except (PageNotAnInteger, EmptyPage):
         return None
 
-    return LikesSerializer({
-        "likes": like_info,
-        "entry_id": entry.fqid,
+    src = LikeSerializer(like_info.object_list, many=True)
+    print(src)
+
+    data = {
+        "src": src.data,
+        "web": entry.fqid.replace("api/", ""),
         "id": entry.fqid + "/likes",
         "page_number": page_num,
         "size": size,
-        "count": likes.count()
-    })
+        "count": likes.count(),
+    }
 
+    output = LikesSerializer(data=data)
+
+    return output
 
 def make_paginated_comments(entry, page_num, size):
     # Create a paginated CommentsSerializer for an entry.
@@ -92,15 +100,18 @@ def make_paginated_comments(entry, page_num, size):
     except (PageNotAnInteger, EmptyPage):
         return None
 
-    return CommentsSerializer({
-        "comments": comments_info,
-        "entry_id": entry.fqid,
+    src = CommentSerializer(comments_info.object_list, many=True)
+
+    data = {
+        "src": src.data,
+        "web": entry.fqid.replace("api/", ""),
         "id": entry.fqid + "/comments",
         "page_number": page_num,
         "size": size,
-        "count": comments.count()
-    })
+        "count": comments.count(),
+    }
 
+    return CommentsSerializer(data=data)
 
 def paginated_author_comments(author, page_num, size):
     # Create a paginated CommentsSerializer for comments
@@ -114,34 +125,69 @@ def paginated_author_comments(author, page_num, size):
     except (PageNotAnInteger, EmptyPage):
         return None
 
-    return CommentsSerializer({
-        "comments": comments_info,
+    return {
+        "comments": comments_info.object_list,
         "entry_id": author.fqid,
         "id": author.fqid + "/commented",
         "page_number": page_num,
         "size": size,
         "count": comments.count()
-    })
+    }
 
 
-def make_entry_serializer(author, entry):
+def make_entry_serializer(author, entry, num_comments=5, comment_page_num=1,
+                          num_likes=5, like_page_num=1):
     # Serialize a single entry using EntrySerializer.
     # (Author parameter included for consistency/future expansion.)
-    return EntrySerializer(entry)
+
+    comments = make_paginated_comments(entry, comment_page_num, num_comments)
+    likes = make_paginated_likes(entry, like_page_num, num_likes)
+
+    if not comments.is_valid():
+        print(comments.errors)
+    elif not likes.is_valid():
+        print(likes.errors)
+
+    if not comments.is_valid() or not likes.is_valid():
+        return None
+
+    serializer = EntrySerializer(data = {
+                                    "id": entry.fqid,
+                                    "serial": entry.serial,
+                                    "web": entry.fqid.replace("api/", ""),
+                                    "title": entry.title,
+                                    "content": entry.content,
+                                    "description": entry.description,
+                                    "contentType": entry.content_type,
+                                    "likes": likes.data,
+                                    "comments": comments.data,
+                                    "author": author,
+                                    "visibility": entry.visibility,
+                                    "published": entry.published,
+                                    "updated": entry.updated
+    })
+
+    return serializer
 
 
 def make_entries_serializer(author, entries, page_num, size, count):
     # Serialize a collection of entries into EntriesSerializer format.
     # Includes pagination metadata (page number, size, total count).
-    serialized_entries = EntrySerializer(entries, many=True)
+    src = []
+    for entry in entries.object_list:
+        entry_serializer = make_entry_serializer(author, entry)
 
-    return EntriesSerializer({
-        "entries": serialized_entries.data,
+        if entry_serializer.is_valid():
+            src.append(entry_serializer.data)
+
+    serializer = EntriesSerializer(data = {
+        "src": src,
         "page_number": page_num,
         "size": size,
         "count": count
     })
 
+    return serializer
 
 def make_public_entries_serializer(author, page_num, size):
     # Retrieve and serialize PUBLIC entries for an author.

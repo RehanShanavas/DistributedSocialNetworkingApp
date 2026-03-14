@@ -146,7 +146,7 @@ class FollowRequestCheckAPI(APIView):
         if (author.user != request.user):
             return Response(status=status.HTTP_403_FORBIDDEN)
 
-        requests = get_follow_requests(author).values_list('target', flat=True)
+        requests = get_follow_requests(author).values_list('actor', flat=True)
         requests = Author.objects.filter(id__in=requests)
 
         potential_followers = AuthorSerializer(requests, many=True)
@@ -165,7 +165,10 @@ class EntryLocalAPI(APIView):
     def get(self, request, author_serial, entry_serial):
         try:
             author = Author.objects.get(serial=author_serial)
-            entry = Entry.objects.get(serial=entry_serial, author=author)
+            entry = Entry.objects.exclude(visibility="DELETED").get(
+                        serial=entry_serial, 
+                        author=author
+                        )
             requester = Author.objects.get(user=request.user)
         except (Entry.DoesNotExist, Author.DoesNotExist):
             return Response(status=status.HTTP_404_NOT_FOUND)
@@ -176,41 +179,61 @@ class EntryLocalAPI(APIView):
 
         entry_serializer = make_entry_serializer(author, entry)
 
-        return Response(entry_serializer.data, status=status.HTTP_200_OK)
+        if entry_serializer is not None and entry_serializer.is_valid():
+            return Response(entry_serializer.data, 
+                            status=status.HTTP_200_OK)
+
+        elif entry_serializer is not None:
+            return Response(entry_serializer.errors,
+                            status = status.HTTP_400_BAD_REQUEST)
+        else:
+            return Response("Unable to serialize entry.", 
+                            status=status.HTTP_400_BAD_REQUEST)
 
     def delete(self, request, author_serial, entry_serial):
         try:
             author = Author.objects.get(serial=author_serial)
-            entry = Entry.objects.get(serial=entry_serial, author=author)
+            entry = Entry.objects.exclude(visibility="DELETED").get(
+                        serial=entry_serial, 
+                        author=author
+                        )
         except (Entry.DoesNotExist, Author.DoesNotExist):
             return Response(status=status.HTTP_404_NOT_FOUND)
 
         if author.user != request.user:
             return Response(status=status.HTTP_403_FORBIDDEN)
 
-        entry.delete()
+        # We still want the admin to be able to access them, so we'll just
+        # signal that it's deleted
+        entry.visibility = "DELETED"
+        entry.save()
 
         return Response(status=status.HTTP_200_OK)
 
     def put(self, request, author_serial, entry_serial):
         try:
             author = Author.objects.get(serial=author_serial)
-            entry = Entry.objects.get(serial=entry_serial, author=author)
+            entry = Entry.objects.exclude(visibility="DELETED").get(
+                        serial=entry_serial, 
+                        author=author
+                        )
         except (Entry.DoesNotExist, Author.DoesNotExist):
             return Response(status=status.HTTP_404_NOT_FOUND)
 
         if author.user != request.user:
             return Response(status=status.HTTP_403_FORBIDDEN)
 
-        try:
-            entry.title = request.data.get("title")
-            entry.description = request.data.get("description")
-            entry.content_type = request.data.get("content_type")
-            entry.visibility = request.data.get("visibility")
-            entry.content = request.data.get("content")
+        field_names = ["title", "description", "contentType", "visibility",
+                       "content"]
+        for name in field_names:
+            if name not in request.data:
+                continue
 
+            setattr(entry, name, request.data.get(name))
+
+        try:
             entry.save()
-        except KeyError:
+        except IntegrityError:
             return Response(status=status.HTTP_400_BAD_REQUEST)
 
         return Response(status=status.HTTP_200_OK)
@@ -223,8 +246,11 @@ class FQIDEntryAPI(APIView):
     queryset = User.objects.all()
 
     def get(self, request, fqid):
+        # For simplicity, some devices register localhost as 127.0.0.1:8000
+        fqid = str(fqid).replace("127.0.0.1", "localhost")
+
         try:
-            entry = Entry.objects.get(fqid=fqid)
+            entry = Entry.objects.exclude(visibility="DELETED").get(fqid=fqid)
         except Entry.DoesNotExist:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
@@ -239,10 +265,16 @@ class FQIDEntryAPI(APIView):
 
         entry_serializer = make_entry_serializer(entry.author, entry)
 
-        if entry_serializer is not None:
-            return Response(entry_serializer.data, status=status.HTTP_200_OK)
+        if entry_serializer is not None and entry_serializer.is_valid():
+            return Response(entry_serializer.data, 
+                            status=status.HTTP_200_OK)
 
-        return Response(status=status.HTTP_404_NOT_FOUND)
+        elif entry_serializer is not None:
+            return Response(entry_serializer.errors,
+                            status = status.HTTP_400_BAD_REQUEST)
+        else:
+            return Response("Unable to serialize entry.", 
+                            status=status.HTTP_400_BAD_REQUEST)
 
 class EntryCreationAPI(APIView):
     # API endpoint for listing and creating entries.
@@ -258,7 +290,8 @@ class EntryCreationAPI(APIView):
         size = request.query_params.get('size', None)
 
         if page_num is None or size is None:
-            return Response(status=status.HTTP_400_BAD_REQUEST)
+            return Response("Add page and size query params.",
+                            status=status.HTTP_400_BAD_REQUEST)
         try:
             page_num = int(page_num)
             authors_per_page = int(size)
@@ -283,7 +316,7 @@ class EntryCreationAPI(APIView):
             entry_serializer = make_friends_entries_serializer(author,
                                                                page_num, size)
 
-        if entry_serializer is not None:
+        if entry_serializer is not None and entry_serializer.is_valid():
             return Response(entry_serializer.data, status=status.HTTP_200_OK)
 
         requester = Author.objects.get(user=request.user)
@@ -300,10 +333,16 @@ class EntryCreationAPI(APIView):
             entry_serializer = make_public_entries_serializer(author, page_num,
                                                               size)
 
-        if entry_serializer is not None:
-            return Response(entry_serializer.data, status = status.HTTP_200_OK)
+        if entry_serializer is not None and entry_serializer.is_valid():
+            return Response(entry_serializer.data, 
+                            status=status.HTTP_200_OK)
 
-        return Response(status=status.HTTP_404_NOT_FOUND)
+        elif entry_serializer is not None:
+            return Response(entry_serializer.errors,
+                            status = status.HTTP_400_BAD_REQUEST)
+        else:
+            return Response("Unable to serialize entry.", 
+                            status=status.HTTP_400_BAD_REQUEST)
 
     def post(self, request, author_serial):
         try:
@@ -314,10 +353,10 @@ class EntryCreationAPI(APIView):
         if request.user != author.user:
             return Response(status=status.HTTP_403_FORBIDDEN)
 
-        serialized_entry = EntrySerializer(request.data)
-
+        required_details = ["title", "content", "contentType"]
         if serialized_entry.is_valid():
-            serialized_entry.save()
+            print(serialized_entry.data)
+            # serialized_entry.save()
             return Response(serialized_entry.data, status=status.HTTP_200_OK)
 
         return Response(serialized_entry.errors, status=status.HTTP_400_BAD_REQUEST)

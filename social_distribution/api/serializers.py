@@ -9,22 +9,29 @@ class AuthorSerializer(serializers.ModelSerializer):
     # Includes author metadata such as FQID, GitHub, profile image,
     # description, and display name.
     # Adds a fixed "type" field for federation compatibility.
-    type = serializers.CharField(default="author", read_only=True)
+    type = serializers.CharField(default="author")
     host = serializers.SerializerMethodField()
     displayName = serializers.CharField(source="display_name")
-    profileImage = serializers.URLField(source="profile_image")
+    profileImage = serializers.URLField(source="profile_image", 
+                                        required=False, 
+                                        allow_blank=True)
     web = serializers.SerializerMethodField()
-    id = serializers.CharField(source="fqid")
+    # Ideally we'd just change fqid to id
+    # id = serializers.CharField(source="fqid")
 
     def get_web(self, author):
+        if (type(author) == dict):
+            return author.get("fqid").replace("api/", "")
         return author.fqid.replace("api/", "")
 
     def get_host(self, author):
+        if (type(author) == dict):
+            return author.get("fqid")[:author.get("fqid").find("api/")]
         return author.fqid[:author.fqid.find("api/")]
 
     class Meta:
         model = Author
-        fields = ["type", "web", "host", "id", "user", "github", 
+        fields = ["type", "web", "host", "fqid", "github", 
                   "profileImage", "description", "displayName"]
 
 class LikeSerializer(serializers.ModelSerializer):
@@ -36,16 +43,14 @@ class LikeSerializer(serializers.ModelSerializer):
     # - object (FQID of liked entry)
     # Embeds the author serializer for federation compatibility.
     type = serializers.CharField(default="like", read_only=True)
-    author = AuthorSerializer(read_only=True)
+    author = AuthorSerializer()
     object = serializers.CharField(source="entry.fqid")
-    id = serializers.SerializerMethodField()
-
-    def get_id(self, obj):
-        return f"http://localhost:8000/api/authors/{obj.author.serial}/liked/{obj.id}"
+    # Ideally we change fqid to id
+    # id = serializers.CharField(source="fqid")
 
     class Meta:
         model = Like
-        fields = ["author", "type", "id", "published", "object"]
+        fields = ["author", "type", "fqid", "published", "object"]
 
 class LikesSerializer(serializers.Serializer):
     # Wrapper serializer for paginated likes.
@@ -55,8 +60,8 @@ class LikesSerializer(serializers.Serializer):
     # - API endpoint ID
     # - pagination metadata (page number, size, total count)
     type = serializers.CharField(default="likes", read_only=True)
-    src = LikeSerializer(many=True, read_only=True)
-    entry_id = serializers.CharField()
+    src = LikeSerializer(many=True)
+    web = serializers.CharField()
     id = serializers.CharField()
     page_number = serializers.IntegerField(min_value=0)
     size = serializers.IntegerField(min_value=0)
@@ -71,18 +76,17 @@ class CommentSerializer(serializers.ModelSerializer):
     # - content and published timestamp
     # - object (FQID of the associated entry)
     type = serializers.CharField(default="comment", read_only=True)
-    author = AuthorSerializer(read_only=True)
+    author = AuthorSerializer()
     entry = serializers.CharField(source="entry.fqid")
-    id = serializers.SerializerMethodField()
+    # Ideally we just replace fqid with id
+    # id = serializers.CharField(source="fqid")
     comment = serializers.CharField(source="content")
-    # likes = LikeSerializer(many=True, read_only=True)
-
-    def get_id(self, obj):
-        return f"http://localhost:8000/api/authors/{obj.author.serial}/commented/{obj.id}"
+    # FIXME: Add once we have functionality for likes
+    # likes = ...
 
     class Meta:
         model = Comment
-        fields = ["type", "id", "author", "comment", "published", "entry"]
+        fields = ["type", "fqid", "author", "comment", "published", "entry"]
 
 class CommentsSerializer(serializers.Serializer):
     # Wrapper serializer for paginated comments.
@@ -92,7 +96,7 @@ class CommentsSerializer(serializers.Serializer):
     # - API endpoint ID
     # - pagination metadata (page number, size, total count)
     type = serializers.CharField(default="comments", read_only=True)
-    src = CommentSerializer(many=True, read_only=True)
+    src = CommentSerializer(many=True)
     web = serializers.CharField()
     id = serializers.CharField()
     page_number = serializers.IntegerField(min_value=0)
@@ -107,27 +111,27 @@ class EntrySerializer(serializers.ModelSerializer):
     # - title, description, content
     # - visibility and timestamps
     # Adds fixed "type" field for federation compliance.
-    type = serializers.CharField(default="entry", read_only=True)
+    type = serializers.CharField(default="entry")
     author = AuthorSerializer(read_only=True)
-    likes = LikesSerializer(many=True, read_only=True)
-    comments = CommentsSerializer(many=True, read_only=True)
-    id = serializers.CharField(source="fqid", read_only=True)
-    web = serializers.CharField(default="", read_only=True)
+    likes = LikesSerializer(required=False)
+    comments = CommentsSerializer(required=False)
+    id = serializers.CharField(source="fqid")
+    web = serializers.CharField(read_only=True)
     contentType = serializers.CharField(source="content_type")
 
     class Meta:
         model = Entry
-        fields = ["id", "serial", "author", "title", "description",
-                  "contentType", "content", "visibility", "published",
-                  "updated", "type"]
+        fields = ["id", "serial", "title", "description", "content", "author",
+                  "contentType", "visibility", "published",
+                  "updated", "type", "likes", "comments", "web"]
 
 class EntriesSerializer(serializers.Serializer):
     # Wrapper serializer for paginated entries.
     # Includes:
     # - list of Entry objects
     # - pagination metadata (page number, size, total count)
-    type = serializers.CharField(default="entries", read_only=True)
-    src = EntrySerializer(many=True, read_only=True)
+    type = serializers.CharField(default="entries")
+    src = EntrySerializer(many=True)
     page_number = serializers.IntegerField(min_value=0)
     size = serializers.IntegerField(min_value=0)
     count = serializers.IntegerField(min_value=0)

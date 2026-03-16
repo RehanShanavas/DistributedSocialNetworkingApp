@@ -549,9 +549,10 @@ class CommentedAPITests(TestCase):
     def _url(self, author=None, comment=None):
         a = author or self.alice
         c = comment or self.comment
+        # c.id → c.serial
         return reverse("api:get_comment_by_serials", kwargs={
             "author_serial": str(a.serial),
-            "comment_serial": c.id,
+            "comment_serial": str(c.serial),
         })
 
     def test_get_comment_returns_200(self):
@@ -565,9 +566,11 @@ class CommentedAPITests(TestCase):
         self.assertEqual(response.data["type"], "comment")
 
     def test_get_comment_nonexistent_returns_404(self):
+        import uuid
+        # 99999 → uuid.uuid4()
         url = reverse("api:get_comment_by_serials", kwargs={
             "author_serial": str(self.alice.serial),
-            "comment_serial": 99999,
+            "comment_serial": str(uuid.uuid4()),
         })
         self.client.force_authenticate(user=self.user)
         response = self.client.get(url)

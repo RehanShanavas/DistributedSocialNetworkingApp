@@ -582,23 +582,21 @@ class CommentedPaginatedAPI(APIView):
         if (request.user != author.user):
             return Response(f"{request.user} != {author.user}",
                             status=status.HTTP_403_FORBIDDEN)
+        
+        #added "type" check, fixed "comment" → "content" field, fixed loop
+        if request.data.get("type") != "comment":
+            return Response("type must be 'comment'",
+                            status=status.HTTP_400_BAD_REQUEST)
 
-        required_fields = ["entry", "comment"]
-        for field in required_fields:
-            if ("entry" not in request.data):
+        for field in ["entry", "content"]:
+            if field not in request.data:
                 return Response(f"Required {field} parameter not found",
                                 status=status.HTTP_400_BAD_REQUEST)
 
         try:
             entry = Entry.objects.get(fqid=request.data.get("entry"))
-            content = request.data.get("comment")
-            comment = Comment.objects.create(
-                                             entry=entry,
-                                             author=author,
-                                             content=content
-                                            )
-
-            comment.save()
+            content = request.data.get("content")
+            Comment.objects.create(entry=entry, author=author, content=content)
 
         except (KeyError, Entry.DoesNotExist):
             return Response(status=status.HTTP_400_BAD_REQUEST)
@@ -611,10 +609,11 @@ class CommentedAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
     queryset = User.objects.all()
 
+    # get(id=comment_serial) → get(serial=comment_serial)
     def get(self, request, author_serial, comment_serial):
         try:
             author = Author.objects.get(serial=author_serial)
-            comment = Comment.objects.get(id=comment_serial, author=author)
+            comment = Comment.objects.get(serial=comment_serial, author=author)
         except (Comment.DoesNotExist, Author.DoesNotExist):
             return Response(status=status.HTTP_404_NOT_FOUND)
 

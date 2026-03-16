@@ -1,6 +1,7 @@
-from authors.models import Author
-from entries.models import Comment, Entry, Like
 from rest_framework import serializers
+
+from authors.models import Author
+from entries.models import Comment, CommentLike, Entry, Like
 from social.models import Follow
 
 
@@ -67,6 +68,38 @@ class LikesSerializer(serializers.Serializer):
     size = serializers.IntegerField(min_value=0)
     count = serializers.IntegerField(min_value=0)
 
+class CommentLikeSerializer(serializers.ModelSerializer):
+    # Serializes a CommentLike Object
+    # Includes:
+    # - type ("like")
+    # - generated fqid (API endpoint for the like)
+    # - embedded author
+    # - datetime published
+    # - fqid of the object that published it (object)
+
+    type = serializers.CharField(default="like", read_only=True)
+    author = AuthorSerializer()
+
+    class Meta:
+        model = CommentLike
+        fields = ["type", "author", "published", "fqid", "object"]
+
+class CommentLikesSerializer(serializers.Serializer):
+    # Wrapper serializer for paginated comment likes
+    # Includes:
+    # - type ("likes")
+    # - collection of "like" objects (src)
+    # - the web address to see all the likes
+    # - the fqid of these likes (listed as id)
+    # - pagination meta data (page number, size, total count)
+    type = serializers.CharField(default="likes", read_only=True)
+    src = LikeSerializer(many=True)
+    web = serializers.CharField()
+    id = serializers.CharField()
+    page_number = serializers.IntegerField(min_value=0)
+    size = serializers.IntegerField(min_value=0)
+    count = serializers.IntegerField(min_value=0)
+
 class CommentSerializer(serializers.ModelSerializer):
     # Serializes a Comment object.
     # Includes:
@@ -81,12 +114,12 @@ class CommentSerializer(serializers.ModelSerializer):
     # Ideally we just replace fqid with id
     # id = serializers.CharField(source="fqid")
     comment = serializers.CharField(source="content")
-    # FIXME: Add once we have functionality for likes
-    # likes = ...
+    src = CommentLikeSerializer(many=True)
 
     class Meta:
         model = Comment
-        fields = ["type", "fqid", "author", "comment", "published", "entry"]
+        fields = ["type", "fqid", "author", "comment", "published", "entry",
+                  "src"]
 
 class CommentsSerializer(serializers.Serializer):
     # Wrapper serializer for paginated comments.

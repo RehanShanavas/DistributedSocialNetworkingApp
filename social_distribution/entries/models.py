@@ -1,9 +1,8 @@
 import uuid
 
+from authors.models import Author
 from django.contrib.auth.models import User
 from django.db import models
-
-from authors.models import Author
 
 
 class Entry(models.Model):
@@ -82,8 +81,16 @@ class CommentLike(models.Model):
     author = models.ForeignKey(Author, on_delete=models.CASCADE)
     published = models.DateTimeField(auto_now_add=True)
 
+    fqid = models.CharField(default="")
+    object = models.CharField(default="")
+
     class Meta:
         unique_together = ('comment', 'author')
+
+    def save(self, *args, **kwargs):
+        self.fqid = f"{self.author.fqid}/liked/{self.serial}"
+        self.object = self.comment.fqid
+        super(CommentLike, self).save(*args, **kwargs)
 
     def __str__(self):
         return f"({self.comment}) liked by {self.author}"

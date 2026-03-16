@@ -1,13 +1,14 @@
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.forms.models import model_to_dict
-from entries.models import Comment, Like
+
+from api.serializers import (AuthorSerializer, CommentLikeSerializer,
+                             CommentLikesSerializer, CommentSerializer,
+                             CommentsSerializer, EntriesSerializer,
+                             EntrySerializer, LikeSerializer, LikesSerializer)
+from entries.models import Comment, CommentLike, Like
 from entries.services import (get_friends_author_access,
                               get_public_author_access,
                               get_unlisted_author_access)
-
-from api.serializers import (AuthorSerializer, CommentSerializer,
-                             CommentsSerializer, EntriesSerializer,
-                             EntrySerializer, LikeSerializer, LikesSerializer)
 
 
 def make_likes_serializer(entry):
@@ -88,6 +89,57 @@ def make_paginated_likes(entry, page_num, size):
 
     return output
 
+def make_paginated_comment_likes(comment, page=1, num_likes=5):
+    comment_likes = CommentLike.objects.filter(
+                                               object=comment.fqid
+                                              ).order_by("-published")
+
+    like_paginator = Paginator(comment_likes, num_likes)
+
+    try:
+        comment_like_info = like_paginator.get_page(page)
+    except (PageNotAnInteger, EmptyPage):
+        return None
+
+    src = CommentLikeSerializer(comment_like_info.objct_list, many=True)
+
+    data = {
+        "src": src.data,
+        "id": comment.fqid + "/likes",
+        "web": comment.fqid.replace("api/", "") + "/likes",
+        "page_number": page,
+        "size": num_likes,
+        "count": comment_likes.count()
+    }
+
+    return CommentLikesSerializer(data=data)
+
+def make_comment_serializer(comment, likes_page_num=1, num_likes=5):
+    comment_likes = CommentLike.objects.filter(
+                                               object=comment.fqid
+                                              ).order_by("-published")
+
+    like_paginator = Paginator(comment_likes, num_likes)
+
+    try:
+        comment_like_info = like_paginator.get_page(likes_page_num)
+    except (PageNotAnInteger, EmptyPage):
+        return None
+
+    src = CommentLikeSerializer(comment_like_info.object_list, many=True)
+    comment_author_serializer = AuthorSerializer(comment.author)
+
+    data = {
+        "src": src.data,
+        "fqid": comment.fqid,
+        "author": comment_author_serializer.data,
+        "comment": comment.content,
+        "published": comment.published,
+        "entry": comment.entry.fqid
+    }
+
+    return CommentSerializer(data=data)
+
 def make_paginated_comments(entry, page_num, size):
     # Create a paginated CommentsSerializer for an entry.
     # Returns None if the requested page is invalid.
@@ -99,10 +151,17 @@ def make_paginated_comments(entry, page_num, size):
     except (PageNotAnInteger, EmptyPage):
         return None
 
-    src = CommentSerializer(comments_info.object_list, many=True)
+    src = []
+    for comment in comments_info.object_list:
+        comment_serializer = make_comment_serializer(comment)
+
+        if comment_serializer.is_valid():
+            src.append(comment_serializer.data)
+        else:
+            print(comment_serializer.errors)
 
     data = {
-        "src": src.data,
+        "src": src,
         "web": entry.fqid.replace("api/", ""),
         "id": entry.fqid + "/comments",
         "page_number": page_num,
@@ -124,14 +183,16 @@ def paginated_author_comments(author, page_num, size):
     except (PageNotAnInteger, EmptyPage):
         return None
 
-    return CommentsSerializer({
-        "src": comments_info.object_list,
-        "web": author.fqid.replace("api/", ""),
-        "id": author.fqid + "/commented",
-        "page_number": page_num,
-        "size": size,
-        "count": comments.count()
-    })
+    src = []
+    for comment in comments_info.object_list:
+        comment_serializer = make_comment_serializer(comment)
+
+        if comment_serializer.is_valid():
+            src.append(comment_serializer.data)
+        else:
+            print(comment_serializer.errors)
+
+    return CommentSerializer(data=src, many=True)
 
 
 def make_entry_serializer(author, entry, num_comments=5, comment_page_num=1,

@@ -175,7 +175,7 @@ class EntryLocalAPI(APIView):
                         author=author
                         )
             requester = Author.objects.get(user=request.user)
-        except (Entry.DoesNotExist, Author.DoesNotExist):
+        except (Entry.DoesNotExist, Author.DoesNotExist, TypeError):
             return Response(status=status.HTTP_404_NOT_FOUND)
 
         if entry.visibility == "FRIENDS" and not is_friend(author, requester):
@@ -202,7 +202,7 @@ class EntryLocalAPI(APIView):
                         serial=entry_serial, 
                         author=author
                         )
-        except (Entry.DoesNotExist, Author.DoesNotExist):
+        except (Entry.DoesNotExist, Author.DoesNotExist, TypeError):
             return Response(status=status.HTTP_404_NOT_FOUND)
 
         if author.user != request.user:
@@ -406,7 +406,7 @@ class ImageAPI(APIView):
                 assert (is_friend(requester, entry.author) or 
                         requester == entry.author)
 
-            except (Author.DoesNotExist, AssertionError):
+            except (Author.DoesNotExist, AssertionError, TypeError):
                 return Response(status=status.HTTP_403_FORBIDDEN)
 
         # Both our supported image types (png, jpeg) contain this format for the content type
@@ -439,7 +439,7 @@ class FQIDImageAPI(APIView):
                 assert (is_friend(requester, entry.author) or 
                         requester == entry.author)
 
-            except (Author.DoesNotExist, AssertionError):
+            except (Author.DoesNotExist, AssertionError, TypeError):
                 return Response(status=status.HTTP_403_FORBIDDEN)
 
         # Both our supported image types (png, jpeg) contain this format for the content type
@@ -477,7 +477,7 @@ class CommentsAPI(APIView):
                 requester = Author.objects.get(user=request.user)
                 assert(is_friend(requester, entry.author) or 
                        requester == entry.author)
-            except (Author.DoesNotExist, AssertionError):
+            except (Author.DoesNotExist, AssertionError, TypeError):
                 return Response(status=status.HTTP_403_FORBIDDEN)
 
         comment_serializer = make_paginated_comments(entry, 1, 5)
@@ -512,7 +512,7 @@ class FQIDCommentsAPI(APIView):
                 requester = Author.objects.get(user=request.user)
                 assert(is_friend(requester, entry.author) or 
                        requester == entry.author)
-            except (Author.DoesNotExist, AssertionError):
+            except (Author.DoesNotExist, AssertionError, TypeError):
                 return Response(status=status.HTTP_403_FORBIDDEN)
 
         # Says to always traditionally only bring 5 in spec, but you can
@@ -625,7 +625,7 @@ class CommentedAPI(APIView):
                 requester = Author.objects.get(user=request.user)
                 assert(is_friend(requester, author) or
                        requester == author)
-            except (Author.DoesNotExist, AssertionError):
+            except (Author.DoesNotExist, AssertionError, TypeError):
                 return Response(status=status.HTTP_403_FORBIDDEN)
 
         comment_serializer = make_comment_serializer(comment)
@@ -705,7 +705,7 @@ class FQIDCommentedAPI(APIView):
                 requester = Author.objects.get(user=request.user)
                 assert(is_friend(requester, comment.entry.author) or
                        requester == comment.entry.author)
-            except (Author.DoesNotExist, AssertionError):
+            except (Author.DoesNotExist, AssertionError, TypeError):
                 return Response(status=status.HTTP_403_FORBIDDEN)
 
         comment_serializer = make_comment_serializer(comment)
@@ -755,7 +755,7 @@ class EntryLikesAPI(APIView):
                 requester = Author.objects.get(user=request.user)
                 assert(is_friend(requester, entry.author) or
                        requester == entry.author)
-            except (Author.DoesNotExist, AssertionError):
+            except (Author.DoesNotExist, AssertionError, TypeError):
                 return Response(status=status.HTTP_403_FORBIDDEN)
 
         likes_serializer = make_likes_serializer(entry)
@@ -806,7 +806,7 @@ class FQIDEntryLikesAPI(APIView):
                 requester = Author.objects.get(user=request.user)
                 assert(is_friend(requester, entry.author) or
                        requester == entry.author)
-            except (Author.DoesNotExist, AssertionError):
+            except (Author.DoesNotExist, AssertionError, TypeError):
                 return Response(status=status.HTTP_403_FORBIDDEN)
 
         likes_serializer = make_likes_serializer(entry)
@@ -858,7 +858,7 @@ class CommentLikesAPI(APIView):
                 requester = Author.objects.get(user=request.user)
                 assert(is_friend(requester, entry.author) or
                        requester == entry.author)
-            except (Author.DoesNotExist, AssertionError):
+            except (Author.DoesNotExist, AssertionError, TypeError):
                 return Response(status=status.HTTP_403_FORBIDDEN)
 
         comment_likes_serializer = make_paginated_comment_likes(

@@ -1,11 +1,10 @@
-
 # Followers & Following API – Fully Augmented Documentation
 
 # Follow Object Specification
 
 Serialized via `FollowSerializer`.
 
-Although follow objects are not directly returned in these endpoints (authors are returned instead), the internal structure is:
+Although follow objects are not directly returned in these endpoints because author objects are returned instead, the internal follow structure is:
 
 | Field | Type | Example | Purpose |
 |--------|--------|-----------|------------|
@@ -27,8 +26,8 @@ GET /api/authors/{serial}/following
 Authentication:
 Required  
 Supports:
-- HTTP Basic
-- Session Authentication  
+- HTTP Basic Authentication
+- Session Authentication
 
 Permission:
 Must be authenticated as the author identified by `{serial}`.
@@ -38,17 +37,15 @@ Must be authenticated as the author identified by `{serial}`.
 ## When to Use
 
 Use this endpoint when:
-
-- Building "Following" page.
-- Displaying social graph.
-- Rendering list of users this author follows.
+- Building a "Following" page.
+- Displaying the social graph.
+- Rendering the list of authors this author follows.
 - Checking follow relationships client-side.
 
 Do NOT use this endpoint:
-
 - To retrieve followers.
 - To approve follow requests.
-- To check if a single follow exists (no boolean endpoint implemented).
+- To check whether a single follow exists.
 
 ---
 
@@ -58,7 +55,7 @@ Path Parameter:
 
 | Parameter | Type | Example | Purpose |
 |------------|--------|-----------|------------|
-| serial | UUID | 550e8400-e29b-41d4-a716-446655440000 | Identifies author whose following list is requested |
+| serial | UUID | 550e8400-e29b-41d4-a716-446655440000 | Identifies the author whose following list is requested |
 
 Example Request:
 
@@ -70,18 +67,18 @@ GET /api/authors/550e8400-e29b-41d4-a716-446655440000/following
 
 Returns a JSON array of Author objects.
 
-Each object:
+Each object includes fields such as:
 
 | Field | Type | Example | Purpose |
 |--------|--------|-----------|------------|
 | type | string | "author" | Object type identifier |
 | fqid | string | "http://localhost:8000/api/authors/456" | Fully qualified ID |
-| serial | UUID | "7c9e6679-7425-40de-944b-e07fc1f90ae7" | Local author UUID |
-| user | integer | 5 | Django user ID |
 | github | string \| null | null | GitHub URL |
-| profile_image | string \| null | null | Profile image |
+| profileImage | string \| null | null | Profile image URL |
 | description | string \| null | "" | Author bio |
-| display_name | string | "Bob" | Public display name |
+| displayName | string | "Bob" | Public display name |
+| host | string | "http://localhost:8000/" | Host portion of the author's FQID |
+| web | string | "http://localhost:8000/authors/456" | Browser-friendly profile URL |
 
 Example Response:
 
@@ -90,12 +87,12 @@ Example Response:
   {
     "type": "author",
     "fqid": "http://localhost:8000/api/authors/456",
-    "serial": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-    "user": 5,
     "github": null,
-    "profile_image": null,
+    "profileImage": null,
     "description": "",
-    "display_name": "Bob"
+    "displayName": "Bob",
+    "host": "http://localhost:8000/",
+    "web": "http://localhost:8000/authors/456"
   }
 ]
 ```
@@ -105,11 +102,8 @@ Example Response:
 ## Why This Endpoint Exists
 
 - Allows authors to manage and visualize their social graph.
-- Enables client-side filtering of entries (e.g., show posts from followed authors).
-- Required for implementing friend logic (mutual follow).
-
-Internally uses:
-get_followings(author) from social services :contentReference[oaicite:4]{index=4}
+- Enables client-side filtering of entries.
+- Supports friend logic through mutual follow relationships.
 
 ---
 
@@ -117,18 +111,18 @@ get_followings(author) from social services :contentReference[oaicite:4]{index=4
 
 | Status | Meaning |
 |--------|----------|
+| 401 | Authentication required |
 | 403 | Authenticated user does not match `{serial}` |
 | 404 | Author does not exist |
-| 401 | Authentication required |
 
 ---
 
 ## Interesting Implementation Notes
 
 - Strict identity enforcement: you cannot view another author's following list.
-- No pagination implemented (returns full list).
-- Only returns local authors.
-- No sorting guarantees (depends on DB ordering).
+- No pagination is implemented.
+- Only local authors are returned.
+- Ordering depends on database retrieval behavior.
 
 ---
 
@@ -140,8 +134,8 @@ GET /api/authors/{serial}/follow_requests
 Authentication:
 Required  
 Supports:
-- HTTP Basic
-- Session Authentication  
+- HTTP Basic Authentication
+- Session Authentication
 
 Permission:
 Must be authenticated as the author identified by `{serial}`.
@@ -151,16 +145,14 @@ Must be authenticated as the author identified by `{serial}`.
 ## When to Use
 
 Use when:
-
-- Building "Pending Follow Requests" UI.
+- Building a pending follow requests UI.
 - Allowing authors to review incoming follow requests.
-- Implementing follow approval system.
+- Implementing a controlled follow approval workflow.
 
 Do NOT use:
-
-- To automatically accept requests (no endpoint implemented).
+- To automatically accept requests.
 - To retrieve outgoing requests.
-- To approve/reject requests (not implemented here).
+- To approve or reject requests directly.
 
 ---
 
@@ -180,9 +172,7 @@ GET /api/authors/550e8400-e29b-41d4-a716-446655440000/follow_requests
 
 ## Response Structure
 
-Returns array of Author objects representing users who requested to follow.
-
-Same Author schema as above.
+Returns a JSON array of Author objects representing users who requested to follow.
 
 Example Response:
 
@@ -191,12 +181,12 @@ Example Response:
   {
     "type": "author",
     "fqid": "http://localhost:8000/api/authors/789",
-    "serial": "9f1c2d3e-aaaa-bbbb-cccc-123456789abc",
-    "user": 7,
     "github": null,
-    "profile_image": null,
+    "profileImage": null,
     "description": "",
-    "display_name": "Charlie"
+    "displayName": "Charlie",
+    "host": "http://localhost:8000/",
+    "web": "http://localhost:8000/authors/789"
   }
 ]
 ```
@@ -206,11 +196,8 @@ Example Response:
 ## Why This Endpoint Exists
 
 - Supports controlled follow approval.
-- Separates follow intent from confirmed follow.
-- Required for private/social network design.
-
-Internally uses:
-get_follow_requests(author) :contentReference[oaicite:5]{index=5}
+- Separates pending requests from confirmed follows.
+- Fits a privacy-aware social network design.
 
 ---
 
@@ -218,9 +205,119 @@ get_follow_requests(author) :contentReference[oaicite:5]{index=5}
 
 | Status | Meaning |
 |--------|----------|
+| 401 | Authentication required |
 | 403 | Authenticated user does not match `{serial}` |
 | 404 | Author not found |
+
+---
+
+# 3. GET Entries Liked by Author
+
+Endpoint:
+GET /api/authors/{author_serial}/liked
+
+Authentication:
+Required  
+Uses HTTP Basic Authentication.
+
+---
+
+## When to Use
+
+Use this endpoint when:
+- Building an author's interaction history.
+- Displaying content liked by an author.
+- Aggregating engagement actions by one author.
+
+Do NOT use this endpoint:
+- To retrieve likes for a single entry.
+- To retrieve likes for a single comment.
+
+---
+
+## How It Works
+
+This endpoint aggregates:
+- Likes on entries
+- Likes on comments
+
+The returned collection is wrapped in a general likes serializer.
+
+---
+
+## Response Structure
+
+```json
+{
+  "type": "likes",
+  "src": [
+    { "type": "like", "author": { ... }, "fqid": "...", "published": "...", "object": "..." }
+  ],
+  "web": "NA",
+  "id": "http://localhost:8000/api/authors/.../liked",
+  "page_number": 1,
+  "size": 5,
+  "count": 12
+}
+```
+
+---
+
+## Important Implementation Notes
+
+- The route itself does not accept pagination query parameters.
+- The current implementation uses the default serializer behavior with page 1 and size 5.
+- Only Basic Authentication is configured on this local UUID endpoint.
+
+---
+
+## Errors
+
+| Status | Meaning |
+|--------|----------|
 | 401 | Authentication required |
+| 404 | Author not found |
+| 400 | Unable to serialize liked objects |
+
+---
+
+# 4. GET Entries Liked by Author by FQID
+
+Endpoint:
+GET /api/authors/{fqid}/liked
+
+Authentication:
+Required  
+Supports:
+- HTTP Basic Authentication
+- Session Authentication
+
+---
+
+## When to Use
+
+Use when:
+- Resolving liked content for an author using their FQID.
+- Supporting federated or globally-addressable author lookups.
+
+## Special Handling
+
+The implementation normalizes:
+
+```text
+127.0.0.1 → localhost
+```
+
+## Response Structure
+
+Same general likes wrapper as the local UUID endpoint.
+
+## Errors
+
+| Status | Meaning |
+|--------|----------|
+| 404 | Author not found |
+| 400 | Unable to serialize liked objects |
 
 ---
 
@@ -230,41 +327,29 @@ get_follow_requests(author) :contentReference[oaicite:5]{index=5}
 |------------|---------------|------------------|-------------|
 | GET following | Required | Yes | No |
 | GET follow_requests | Required | Yes | No |
-
----
-
-# What Is NOT Implemented
-
-The following are NOT available in this API:
-
-- Accept follow request endpoint
-- Reject follow request endpoint
-- Remove follower endpoint
-- Check single follow boolean endpoint
-- Pagination for follow lists
-- Public access to follow lists
-- Admin override access
+| GET liked by local author UUID | Required | No additional ownership check in view | No |
+| GET liked by author FQID | Required | No additional ownership check in view | No |
 
 ---
 
 # Design Rationale
 
-1. Strict identity control ensures privacy.
-2. Follow graph is private by default.
-3. Separation between "following" and "follow requests" improves clarity.
-4. Simple author list return avoids nested follow object complexity.
-5. Built for future expansion (accept/reject not yet implemented).
+1. Strict identity control protects private relationship data.
+2. Follow graph data is private by default.
+3. Separation between following and follow requests improves clarity.
+4. Returning Author objects keeps the API simple.
+5. The liked-content endpoints provide a lightweight aggregated activity view.
 
 ---
 
 # Summary
 
 These endpoints:
-
-- Enforce strict identity-based access.
+- Enforce identity-based access for following and follow request retrieval.
 - Provide social graph retrieval.
 - Separate confirmed follows from pending requests.
-- Return fully serialized Author objects.
-- Support both Basic and Session authentication.
+- Return serialized Author objects for relationship endpoints.
+- Provide aggregated liked-object retrieval for authors.
+- Support the authentication modes configured in the implementation.
 
-All documentation aligns exactly with the Django REST implementation.
+All documentation above is aligned to the uploaded implementation and route definitions.

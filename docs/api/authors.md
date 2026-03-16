@@ -7,13 +7,18 @@ Returned by `AuthorSerializer`.
 | Field | Type | Example | Purpose |
 |--------|--------|-----------|------------|
 | type | string (constant) | "author" | Identifies the object type. Always `"author"`. |
-| fqid | string (URL) | "http://localhost:8000/api/authors/123" | Fully qualified ID used for federation and remote referencing. |
-| serial | UUID | "550e8400-e29b-41d4-a716-446655440000" | Local unique identifier for the author. Used in URL paths. |
-| user | integer | 3 | Django User ID associated with this author. Internal mapping to authentication system. |
+| web | string (URL) | "http://localhost:8000/authors/123" | Web-facing URL for the author. Derived from the API FQID by removing `api/`. |
+| host | string (URL) | "http://localhost:8000/" | Host portion of the author's FQID. Useful for federation. |
+| fqid | string (URL) | "http://localhost:8000/api/authors/123" | Fully qualified API ID used for federation and remote referencing. |
 | github | string \| null | "https://github.com/alice" | Optional GitHub profile URL. |
-| profile_image | string \| null | "https://example.com/image.png" | Optional profile image URL. |
+| profileImage | string \| null | "https://example.com/image.png" | Optional profile image URL. |
 | description | string \| null | "CS student" | Author bio/description. |
-| display_name | string | "Alice" | Public display name shown on posts and comments. |
+| displayName | string | "Alice" | Public display name shown on posts and comments. |
+
+Important:
+- The serializer does NOT expose the local `serial` field.
+- The serializer does NOT expose the internal Django `user` id.
+- URL paths may still use UUID author serials even though the serialized object does not include them.
 
 ---
 
@@ -28,7 +33,7 @@ Required (HTTP Basic)
 ## When to Use
 
 Use this endpoint when:
-- An admin or authenticated system wants to list all local authors.
+- An authenticated system wants to list all local authors.
 - Building discovery features.
 - Implementing federation synchronization.
 
@@ -55,22 +60,22 @@ Example Response:
 [
   {
     "type": "author",
+    "web": "http://localhost:8000/authors/123",
+    "host": "http://localhost:8000/",
     "fqid": "http://localhost:8000/api/authors/123",
-    "serial": "550e8400-e29b-41d4-a716-446655440000",
-    "user": 3,
     "github": "https://github.com/example",
-    "profile_image": null,
+    "profileImage": null,
     "description": "CS student",
-    "display_name": "Alice"
+    "displayName": "Alice"
   }
 ]
 ```
 
 ## Pagination Behavior
 
-- page and size are mandatory.
-- If missing or invalid → 400 Bad Request.
-- Uses Django Paginator internally.
+- `page` and `size` are mandatory.
+- If missing or invalid → `400 Bad Request`.
+- Uses Django `Paginator` internally.
 - No metadata returned (only list).
 
 ## Error Codes
@@ -94,7 +99,7 @@ Optional (read-only allowed)
 
 Use when:
 - Viewing a profile.
-- Rendering author card.
+- Rendering an author card.
 - Resolving author references.
 
 ## How to Use
@@ -103,20 +108,20 @@ Path Parameter:
 
 | Parameter | Type | Example | Purpose |
 |------------|--------|-----------|------------|
-| author_serial | UUID | 550e8400-e29b-41d4-a716-446655440000 | Identifies author |
+| author_serial | UUID | 550e8400-e29b-41d4-a716-446655440000 | Identifies the local author |
 
 Example Response:
 
 ```json
 {
   "type": "author",
+  "web": "http://localhost:8000/authors/123",
+  "host": "http://localhost:8000/",
   "fqid": "http://localhost:8000/api/authors/123",
-  "serial": "550e8400-e29b-41d4-a716-446655440000",
-  "user": 3,
   "github": "https://github.com/example",
-  "profile_image": null,
+  "profileImage": null,
   "description": "CS student",
-  "display_name": "Alice"
+  "displayName": "Alice"
 }
 ```
 
@@ -147,28 +152,35 @@ Must be the same user as the author.
 
 Use when:
 - Updating profile information.
-- Editing bio, GitHub link, image, display name.
+- Editing bio, GitHub link, image, or display name.
 
 Do NOT use for:
-- Partial updates (PATCH not implemented).
 - Updating another author.
+- Assuming all fields must be provided.
 
 ## Request Body Specification
 
+Accepted request keys are:
+
 | Field | Type | Example | Required | Purpose |
 |--------|--------|-----------|------------|------------|
-| display_name | string | "New Name" | Yes | Updates public name |
+| displayName | string | "New Name" | Optional | Updates public name |
 | github | string \| null | "https://github.com/new" | Optional | Updates GitHub |
-| profile_image | string \| null | "https://example.com/image.png" | Optional | Updates image |
+| profileImage | string \| null | "https://example.com/image.png" | Optional | Updates image |
 | description | string \| null | "Updated bio" | Optional | Updates bio |
+
+Important:
+- Only supplied fields are updated.
+- Omitted fields are left unchanged.
+- `PATCH` is not implemented, but `PUT` behaves like a partial update in practice.
 
 Example:
 
 ```json
 {
-  "display_name": "New Name",
+  "displayName": "New Name",
   "github": "https://github.com/new",
-  "profile_image": "https://example.com/image.png",
+  "profileImage": "https://example.com/image.png",
   "description": "Updated bio"
 }
 ```
@@ -181,9 +193,9 @@ Example:
 
 | Status | Meaning |
 |--------|----------|
-| 403 | Not the author |
+| 403 | Authenticated user does not own this author |
 | 404 | Author not found |
-| 400 | Invalid request body |
+| 400 | Invalid request body or save failure |
 
 ---
 
@@ -200,15 +212,14 @@ Must be the same author.
 
 Use when:
 - Showing who an author follows.
-- Rendering social graph.
-- Building follower/following UI.
+- Rendering social graph features.
+- Building following UI.
 
 ## How It Works
 
-Internally uses:
-get_followings(author) :contentReference[oaicite:5]{index=5}
+Internally uses accepted follow relationships for the given author.
 
-Returns serialized authors.
+Returns a JSON array of serialized Author objects.
 
 Example Response:
 
@@ -216,13 +227,13 @@ Example Response:
 [
   {
     "type": "author",
+    "web": "http://localhost:8000/authors/456",
+    "host": "http://localhost:8000/",
     "fqid": "http://localhost:8000/api/authors/456",
-    "serial": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-    "user": 5,
     "github": null,
-    "profile_image": null,
+    "profileImage": null,
     "description": "",
-    "display_name": "Bob"
+    "displayName": "Bob"
   }
 ]
 ```
@@ -231,8 +242,9 @@ Example Response:
 
 | Status | Meaning |
 |--------|----------|
-| 403 | Not the author |
+| 403 | Authenticated user does not match `{serial}` |
 | 404 | Author not found |
+| 401 | Authentication required |
 
 ---
 
@@ -248,29 +260,26 @@ Must be the same author.
 ## When to Use
 
 Use when:
-- Building follow approval UI.
+- Building a follow approval UI.
 - Checking pending follow requests.
 
 ## Behavior
 
-Internally calls:
-get_follow_requests(author) :contentReference[oaicite:6]{index=6}
+Returns a JSON array of Author objects representing pending follow request senders.
 
-Returns serialized author list.
-
-## Example Response
+Example Response:
 
 ```json
 [
   {
     "type": "author",
+    "web": "http://localhost:8000/authors/789",
+    "host": "http://localhost:8000/",
     "fqid": "http://localhost:8000/api/authors/789",
-    "serial": "9f1c2d3e-aaaa-bbbb-cccc-123456789abc",
-    "user": 7,
     "github": null,
-    "profile_image": null,
+    "profileImage": null,
     "description": "",
-    "display_name": "Charlie"
+    "displayName": "Charlie"
   }
 ]
 ```
@@ -279,33 +288,31 @@ Returns serialized author list.
 
 | Status | Meaning |
 |--------|----------|
-| 403 | Not the author |
+| 403 | Authenticated user does not match `{serial}` |
 | 404 | Author not found |
-
----
-
-# Interesting Implementation Details
-
-1. Pagination must be explicitly provided — no defaults.
-2. PUT does not return updated object — only status.
-3. Author ownership is strictly enforced via author.user == request.user.
-4. Authentication uses BasicAuthentication and SessionAuthentication.
-5. Author listing returns raw list (no wrapper object).
-6. No PATCH support.
-7. No DELETE support for authors.
-8. Follow APIs require strict identity match (no admin override).
+| 401 | Authentication required |
 
 ---
 
 # Summary
 
-This Authors API:
+The Authors API provides:
 
-- Enforces strict identity ownership for modifications.
-- Uses mandatory pagination.
-- Supports public profile viewing.
-- Implements social graph via following and follow requests.
-- Serializes authors consistently via AuthorSerializer.
-- Has clear separation between listing, single view, and social endpoints.
+- Paginated author discovery
+- Public single-author retrieval
+- Owner-only profile updates
+- Owner-only following list access
+- Owner-only follow request access
 
-All documentation above directly matches the implementation.
+All responses use the serializer shape:
+
+- `type`
+- `web`
+- `host`
+- `fqid`
+- `github`
+- `profileImage`
+- `description`
+- `displayName`
+
+This documentation is aligned with the codebase and serializer output used by the API.

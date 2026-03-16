@@ -8,7 +8,7 @@ from social.models import Follow
 from social.services import is_friend
 
 from .forms import CommentForm, EntryForm
-from .models import Comment, Entry, Like
+from .models import Comment, CommentLike, Entry, Like
 from .services import get_entries_for
 
 
@@ -94,6 +94,12 @@ def entry_detail(request, serial):
     like_count = entry.likes.count()
     comments = entry.comments.order_by('-published')
     comment_form = CommentForm()
+
+    #likes for comments
+    liked_comment_serials = set(
+        CommentLike.objects.filter(comment__entry=entry, author=author)
+        .values_list('comment__serial', flat=True)
+    )
     return render(request, "main/entry_detail.html", {
         "entry": entry,
         "is_author": is_author,
@@ -102,12 +108,16 @@ def entry_detail(request, serial):
         "like_count": like_count,
         "comments": comments,
         "comment_form": comment_form,
+        "liked_comment_serials": liked_comment_serials, #comment likes
     })
 
 def entry_public(request, serial):
     # Display a PUBLIC entry for anonymous users.
-    # Does not allow liking or restricted access.
+    # FRIENDS and DELETED entries are not accessible to anonymous users.
     entry = get_object_or_404(Entry, serial=serial)
+
+    if entry.visibility in ("FRIENDS", "DELETED"):
+        raise PermissionDenied
 
     context = {
         "entry": entry,
@@ -117,6 +127,7 @@ def entry_public(request, serial):
         "like_count": entry.likes.count(),
         "comments": entry.comments.order_by('published'),
         "comment_form": CommentForm(),
+        "liked_comment_serials": set(),
     }
 
     return render(request, "main/entry_detail.html", context)
@@ -152,6 +163,24 @@ def entry_comment(request, serial):
             comment.author = author
             comment.save()
     return redirect("entry_detail", serial=serial)
+
+#need to be logged in, so that I can like a comment
+@login_required
+def comment_like(request, serial):
+    # Toggle like on a comment.
+    # If already liked, remove the like.
+    # Returns JSON with updated like status and count.
+    if request.method == "POST":
+        comment = get_object_or_404(Comment, serial=serial)
+        author = get_object_or_404(Author, user=request.user)
+        like, created = CommentLike.objects.get_or_create(comment=comment, author=author)
+        if not created:
+            like.delete()
+            liked = False
+        else:
+            liked = True
+        return JsonResponse({"liked": liked, "count": comment.likes.count()})
+    raise PermissionDenied
 
 def entry_image(request, serial):
     # Serve the image content for an entry.

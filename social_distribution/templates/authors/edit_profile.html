@@ -3,11 +3,70 @@
 {% block title %}Edit Profile{% endblock %}
 
 {% block content %}
-<h1>Edit profile</h1>
+<a href="{% url 'profile' %}" class="back-link">← Back to profile</a>
 
-<form method="post">
-  {% csrf_token %}
-  {{ form.as_p }}
-  <button type="submit">Save</button>
-</form>
+<div class="post-frame" style="max-width: 600px;">
+  <h1 style="margin-top:0;">Edit Profile</h1>
+
+  <form method="post">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+    <div style="color:#ff6b6b; margin-bottom:12px;">
+      {% for error in form.non_field_errors %}
+        <p style="margin:0;">{{ error }}</p>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="form-group">
+      <label class="form-label" for="{{ form.display_name.id_for_label }}">Display Name</label>
+      <input class="form-input" type="text" name="{{ form.display_name.html_name }}"
+             id="{{ form.display_name.id_for_label }}"
+             value="{{ form.display_name.value|default:'' }}"
+             maxlength="200">
+      {% if form.display_name.errors %}
+      <span style="color:#ff6b6b; font-size:0.85rem;">{{ form.display_name.errors|join:", " }}</span>
+      {% endif %}
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="{{ form.github.id_for_label }}">GitHub URL</label>
+      <input class="form-input" type="url" name="{{ form.github.html_name }}"
+             id="{{ form.github.id_for_label }}"
+             value="{{ form.github.value|default:'' }}"
+             placeholder="https://github.com/username">
+      {% if form.github.errors %}
+      <span style="color:#ff6b6b; font-size:0.85rem;">{{ form.github.errors|join:", " }}</span>
+      {% endif %}
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="{{ form.profile_image.id_for_label }}">Profile Image URL</label>
+      <input class="form-input" type="url" name="{{ form.profile_image.html_name }}"
+             id="{{ form.profile_image.id_for_label }}"
+             value="{{ form.profile_image.value|default:'' }}"
+             placeholder="https://...">
+      {% if form.profile_image.errors %}
+      <span style="color:#ff6b6b; font-size:0.85rem;">{{ form.profile_image.errors|join:", " }}</span>
+      {% endif %}
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="{{ form.description.id_for_label }}">Description</label>
+      <textarea class="form-input" name="{{ form.description.html_name }}"
+                id="{{ form.description.id_for_label }}"
+                rows="4"
+                placeholder="Tell people a bit about yourself...">{{ form.description.value|default:'' }}</textarea>
+      {% if form.description.errors %}
+      <span style="color:#ff6b6b; font-size:0.85rem;">{{ form.description.errors|join:", " }}</span>
+      {% endif %}
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn-primary">Save Changes</button>
+      <a href="{% url 'profile' %}" class="btn-cancel">Cancel</a>
+    </div>
+  </form>
+</div>
 {% endblock %}

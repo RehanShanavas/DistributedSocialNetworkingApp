@@ -1,0 +1,17 @@
+{% extends "main/base.html" %}
+
+{% block title %}Friends{% endblock %}
+
+{% block content %}
+<h1>Friends</h1>
+
+{% for f in friends %}
+    <div class="user-frame">
+        <a href="{% url 'authors:public_profile' f.target.serial %}" class="user-link">
+            {{ f.target.display_name }}
+        </a>
+    </div>
+{% empty %}
+    <p>No friends yet.</p>
+{% endfor %}
+{% endblock %}

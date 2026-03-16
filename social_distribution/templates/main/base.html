@@ -24,6 +24,10 @@
 
                 {% if user.is_authenticated %}
                 <a href="{% url 'follow_requests' %}"><span>Requests</span></a>
+                <!-- to see followers, following and friends on the left bar -->
+                <a href="{% url 'followers' %}"><span>Followers</span></a> 
+                <a href="{% url 'following' %}"><span>Following</span></a>
+                <a href="{% url 'friends' %}"><span>Friends</span></a>
                 <a href="{% url 'logout' %}"><span>Logout</span></a>
                 {% else %}
                 <a href="{% url 'login' %}"><span>Login</span></a>

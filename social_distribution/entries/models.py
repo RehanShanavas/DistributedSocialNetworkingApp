@@ -74,3 +74,16 @@ class Comment(models.Model):
         prefix = "http://localhost:8000/api/authors/"
         self.fqid = prefix + f"{self.author.serial}/commented/{self.serial}"
         super(Comment, self).save(*args, **kwargs)
+
+# likes for comments
+class CommentLike(models.Model):
+    serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    comment = models.ForeignKey(Comment, on_delete=models.CASCADE, related_name='likes')
+    author = models.ForeignKey(Author, on_delete=models.CASCADE)
+    published = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('comment', 'author')
+
+    def __str__(self):
+        return f"({self.comment}) liked by {self.author}"

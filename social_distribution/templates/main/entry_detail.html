@@ -71,6 +71,20 @@
       <span class="post-meta">{{ comment.published|date:"M d, Y H:i" }}</span>
     </div>
     <p style="margin:6px 0 0;">{{ comment.content }}</p>
+
+    <!-- likes on comments -->
+    {% if not is_anonymous %}
+    <div style="margin-top:8px;">
+      <button class="like-btn comment-like-btn {% if comment.serial in liked_comment_serials %}liked{% endif %}"
+              data-serial="{{ comment.serial }}">
+        ♥ <span class="comment-like-count">{{ comment.likes.count }}</span>
+      </button>
+    </div>
+    {% else %}
+    <div style="margin-top:8px; font-size:0.85rem; color:#777;">
+      ♥ {{ comment.likes.count }}
+    </div>
+    {% endif %}
   </div>
   {% empty %}
   <p style="color:#888;">No comments yet. Be the first!</p>
@@ -85,11 +99,11 @@
     el.innerHTML = DOMPurify.sanitize(marked.parse(el.dataset.content));
   });
 
-  // Like toggle (AJAX)
+  // Entry like toggle (AJAX)
   'use strict';
-  const likeButton = document.querySelector('.like-btn')
+  const likeButton = document.querySelector('.like-btn:not(.comment-like-btn)')
   if (likeButton !== null) {
-      document.querySelector('.like-btn').addEventListener('click', function() {
+      likeButton.addEventListener('click', function() {
         const btn = this;
         const serial = btn.dataset.serial;
         fetch(`/entries/${serial}/like/`, {
@@ -103,5 +117,21 @@
                 });
       });
   }
+
+  // Comment like toggle (AJAX)
+  document.querySelectorAll('.comment-like-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      const serial = btn.dataset.serial;
+      fetch(`/comments/${serial}/like/`, {
+        method: 'POST',
+        headers: {'X-CSRFToken': '{{ csrf_token }}'},
+      })
+        .then(r => r.json())
+        .then(data => {
+          btn.querySelector('.comment-like-count').textContent = data.count;
+          btn.classList.toggle('liked', data.liked);
+        });
+    });
+  });
 </script>
 {% endblock %}

@@ -35,8 +35,8 @@ def make_comments_serializer(entry):
     comments_size = min(comments.count(), 5)
 
     return CommentsSerializer({
-        "comments": comments[:5],
-        "entry_id": entry.fqid,
+        "src": comments[:5],
+        "web": entry.fqid.replace("api/", ""),
         "id": entry.fqid + "/comments",
         "page_number": 1,
         "size": comments_size,
@@ -53,8 +53,8 @@ def make_author_comments_serializer(author):
 
     url_id = "http://localhost:8000/api/authors" + author.fqid + "/commented"
     return CommentsSerializer({
-        "comments": comments[:5],
-        "entry_id": author.fqid,
+        "src": comments[:5],
+        "web": author.fqid.replace("api/", ""),
         "id": url_id,
         "page_number": 1,
         "size": comments_size,
@@ -74,7 +74,6 @@ def make_paginated_likes(entry, page_num, size):
         return None
 
     src = LikeSerializer(like_info.object_list, many=True)
-    print(src)
 
     data = {
         "src": src.data,
@@ -125,14 +124,14 @@ def paginated_author_comments(author, page_num, size):
     except (PageNotAnInteger, EmptyPage):
         return None
 
-    return {
-        "comments": comments_info.object_list,
-        "entry_id": author.fqid,
+    return CommentsSerializer({
+        "src": comments_info.object_list,
+        "web": author.fqid.replace("api/", ""),
         "id": author.fqid + "/commented",
         "page_number": page_num,
         "size": size,
         "count": comments.count()
-    }
+    })
 
 
 def make_entry_serializer(author, entry, num_comments=5, comment_page_num=1,

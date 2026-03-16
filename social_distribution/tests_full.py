@@ -13,7 +13,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 
 from authors.models import Author
-from entries.models import Comment, Entry, Like
+from entries.models import Comment, CommentLike, Entry, Like
 from entries.services import get_entries_for
 from social.models import Follow
 from social.services import is_following, is_friend
@@ -43,6 +43,10 @@ def make_entry(author, title="Hello", content="World",
         content_type=content_type,
         visibility=visibility,
     )
+
+
+def make_comment(entry, author, content="A comment"):
+    return Comment.objects.create(entry=entry, author=author, content=content)
 
 
 # ===========================================================================
@@ -833,3 +837,114 @@ class SignupTests(TestCase):
         })
         # Just verify the login form itself won't raise for a verified user
         self.assertTrue(Author.objects.get(user=user).admin_verified)
+
+
+# ===========================================================================
+# COMMENT LIKES TESTS
+# ===========================================================================
+
+class CommentLikeTests(TestCase):
+    """
+    User story: Authors can like comments.
+    User story: Liking a comment again un-likes it (toggle).
+    User story: Comment like count is visible on the entry detail page.
+    """
+
+    def setUp(self):
+        self.client = Client()
+        self.user_a, self.alice = make_user_and_author("alice")
+        self.user_b, self.bob = make_user_and_author("bob")
+        self.entry = make_entry(self.alice, visibility="PUBLIC")
+        self.comment = make_comment(self.entry, self.alice, content="Nice entry!")
+
+    def _like_url(self, comment=None):
+        c = comment or self.comment
+        return reverse("comment_like", kwargs={"serial": str(c.serial)})
+
+    def _detail_url(self, entry=None):
+        e = entry or self.entry
+        return reverse("entry_detail", kwargs={"serial": str(e.serial)})
+
+    # like is created in DB
+    def test_authenticated_user_can_like_comment(self):
+        self.client.login(username="bob", password="testpass123")
+        response = self.client.post(self._like_url())
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(
+            CommentLike.objects.filter(comment=self.comment, author=self.bob).exists()
+        )
+
+    # json response shape & values
+    def test_like_response_is_json_with_liked_and_count(self):
+        self.client.login(username="bob", password="testpass123")
+        response = self.client.post(self._like_url())
+        data = response.json()
+        self.assertIn("liked", data)
+        self.assertIn("count", data)
+        self.assertTrue(data["liked"])
+        self.assertEqual(data["count"], 1)
+
+    # toggle behaviour (unlike)
+    def test_liking_twice_removes_like(self):
+        """Second POST to the comment like endpoint acts as an un-like."""
+        self.client.login(username="bob", password="testpass123")
+        self.client.post(self._like_url())           # like
+        response = self.client.post(self._like_url())  # unlike
+        data = response.json()
+        self.assertFalse(data["liked"])
+        self.assertEqual(data["count"], 0)
+        self.assertFalse(
+            CommentLike.objects.filter(comment=self.comment, author=self.bob).exists()
+        )
+
+    # multiple distinct likes
+    def test_like_count_increments_per_unique_author(self):
+        """Each distinct author adds one to the count."""
+        CommentLike.objects.create(comment=self.comment, author=self.alice)
+        CommentLike.objects.create(comment=self.comment, author=self.bob)
+        self.assertEqual(self.comment.likes.count(), 2)
+
+    # unique_together DB constraint
+    def test_duplicate_like_not_created(self):
+        """unique_together prevents the same author liking a comment twice."""
+        CommentLike.objects.create(comment=self.comment, author=self.bob)
+        with self.assertRaises(Exception):
+            CommentLike.objects.create(comment=self.comment, author=self.bob)
+
+    # auth required to like
+    def test_unauthenticated_user_cannot_like_comment(self):
+        response = self.client.post(self._like_url())
+        self.assertNotEqual(response.status_code, 200)
+        self.assertFalse(CommentLike.objects.exists())
+
+    # post-only endpoint
+    def test_get_request_to_like_endpoint_is_rejected(self):
+        """Only POST is accepted; GET should return 403."""
+        self.client.login(username="bob", password="testpass123")
+        response = self.client.get(self._like_url())
+        self.assertEqual(response.status_code, 403)
+
+    # self-like allowed
+    def test_author_can_like_their_own_comment(self):
+        self.client.login(username="alice", password="testpass123")
+        response = self.client.post(self._like_url())
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(
+            CommentLike.objects.filter(comment=self.comment, author=self.alice).exists()
+        )
+
+    # count renders in template
+    def test_comment_like_count_visible_on_entry_detail(self):
+        """Like count renders on the entry detail page."""
+        CommentLike.objects.create(comment=self.comment, author=self.bob)
+        self.client.login(username="alice", password="testpass123")
+        response = self.client.get(self._detail_url())
+        self.assertContains(response, "1")
+
+    # cascade delete
+    def test_deleting_comment_removes_its_likes(self):
+        """CommentLike is cascade-deleted when the comment is deleted."""
+        CommentLike.objects.create(comment=self.comment, author=self.bob)
+        self.assertEqual(CommentLike.objects.count(), 1)
+        self.comment.delete()
+        self.assertEqual(CommentLike.objects.count(), 0)

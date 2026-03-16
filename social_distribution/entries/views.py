@@ -9,7 +9,7 @@ from social.services import is_friend
 
 from .forms import CommentForm, EntryForm
 from .models import Comment, CommentLike, Entry, Like
-from .services import get_entries_for
+from .services import get_entries_for, sync_github_activity
 
 
 def entry_list(request):
@@ -24,6 +24,12 @@ def entry_list(request):
         return render(request, "main/home.html", {"entries": entries})
 
     author = get_object_or_404(Author, user=request.user)
+
+    # sync called in entry_list for github
+    try:
+        sync_github_activity(author)
+    except Exception:
+        pass
 
     entries = get_entries_for(author)
 

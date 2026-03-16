@@ -29,6 +29,8 @@ class Entry(models.Model):
     updated = models.DateTimeField(auto_now=True)
 
     fqid = models.CharField(default="")
+    #github_event_id field on Entry
+    github_event_id = models.CharField(max_length=100, blank=True, default='', db_index=True)
 
     def save(self, *args, **kwargs):
         prefix = "http://localhost:8000/api/authors/"

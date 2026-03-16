@@ -17,10 +17,10 @@ from django.urls import reverse
 
 from authors.models import Author
 from entries.models import Comment, CommentLike, Entry, Like
-from entries.services import _github_event_to_entry, get_entries_for, sync_github_activity
+from entries.services import (_github_event_to_entry, get_entries_for,
+                              sync_github_activity)
 from social.models import Follow
 from social.services import is_following, is_friend
-
 
 # ---------------------------------------------------------------------------
 # Helpers

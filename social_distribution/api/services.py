@@ -4,7 +4,8 @@ from django.forms.models import model_to_dict
 from api.serializers import (AuthorSerializer, CommentLikeSerializer,
                              CommentLikesSerializer, CommentSerializer,
                              CommentsSerializer, EntriesSerializer,
-                             EntrySerializer, LikeSerializer, LikesSerializer)
+                             EntrySerializer, GeneralLikesSerializer,
+                             LikeSerializer, LikesSerializer)
 from entries.models import Comment, CommentLike, Like
 from entries.services import (get_friends_author_access,
                               get_public_author_access,
@@ -101,7 +102,7 @@ def make_paginated_comment_likes(comment, page=1, num_likes=5):
     except (PageNotAnInteger, EmptyPage):
         return None
 
-    src = CommentLikeSerializer(comment_like_info.objct_list, many=True)
+    src = CommentLikeSerializer(comment_like_info.object_list, many=True)
 
     data = {
         "src": src.data,
@@ -113,6 +114,75 @@ def make_paginated_comment_likes(comment, page=1, num_likes=5):
     }
 
     return CommentLikesSerializer(data=data)
+
+def make_paginated_general_likes(author, page_num=1, size=5):
+    comment_likes = CommentLike.objects.filter(
+                                               author=author
+                                              ).order_by("-published")
+
+    likes = Like.objects.filter(
+                                author=author
+                               ).order_by("-published")
+
+    comment_like_paginator = Paginator(comment_likes, size)
+    like_paginator = Paginator(likes, size)
+
+    try:
+        comment_like_info = comment_like_paginator.get_page(page_num)
+        like_info = like_paginator.get_page(page_num)
+    except (PageNotAnInteger, EmptyPage):
+        return None
+
+    general_likes = []
+    like_idx = 0
+    comment_like_idx = 0
+
+    while True:
+        if len(likes) == size:
+            break
+        elif (like_idx >= len(like_info) and 
+              comment_like_idx >= len(comment_like_info)):
+            break
+
+        if like_idx >= len(like_info):
+            comment_like = CommentLikeSerializer(comment_like_info.object_list[comment_like_idx])
+            general_likes.append(comment_like.data)
+            comment_like_idx += 1
+            continue
+
+        elif comment_like_idx >= len(comment_like_info):
+            like = LikeSerializer(like_info.object_list[like_idx])
+            general_likes.append(like.data)
+            like_idx += 1
+            continue
+
+
+        like = like_info.object_list[like_idx]
+        comment_like = comment_like_info[comment_like_idx]
+
+        # Tie breaking is arbitrary and will likely never need to happen,
+        # but there's probably some edge case that needs to account for it
+        if like.published >= comment_like.published:
+            like = LikeSerializer(like)
+            general_likes.append(like.data)
+            like_idx += 1
+
+        else:
+            comment_like = CommentLikeSerializer(comment_like)
+            general_likes.append(comment_like.data)
+            comment_like_idx += 1
+
+    data = {
+        "src": general_likes,
+        "id": author.fqid + "/liked",
+        "web": "NA", # Not really a centralized place for this
+        "page_number": page_num,
+        "size": size,
+        "count": comment_likes.count() + likes.count()
+    }
+
+    return GeneralLikesSerializer(data=data)
+
 
 def make_comment_serializer(comment, likes_page_num=1, num_likes=5):
     comment_likes = CommentLike.objects.filter(

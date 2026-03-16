@@ -5,6 +5,8 @@ from . import views
 app_name = "api"
 
 urlpatterns = [
+    path("authors/<uuid:author_serial>/liked",
+         views.LikedByAuthorAPI.as_view(), name="get_entries_liked_by_author"),
     path("authors/", views.AuthorsAPI.as_view(), name="authors"),
     path("authors/<uuid:author_serial>/", 
          views.SingleAuthorLocalAPI.as_view(), name="single_authors_local"),
@@ -42,8 +44,6 @@ urlpatterns = [
          views.FQIDEntryLikesAPI.as_view(), name="get_entry_likes_by_fqid"),
     path("authors/<uuid:author_serial>/entries/<uuid:entry_serial>/comments/<path:comment_fqid>/likes",
          views.CommentLikesAPI.as_view(), name="get_likes_by_comment_fqid"),
-    path("authors/<uuid:author_serial>/liked",
-         views.LikedByAuthorAPI.as_view(), name="get_entries_liked_by_author"),
     path("authors/<path:fqid>/liked", views.FQIDLikedByAuthorAPI.as_view(),
          name="get_entries_liked_by_author_by_fqid"),
     path("authors/<uuid:author_serial>/liked/<uuid:like_serial>", 

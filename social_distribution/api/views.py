@@ -2,6 +2,7 @@ from base64 import b64decode
 
 from django.contrib.auth.models import User
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
+from django.db.models import QuerySet
 from django.db.utils import IntegrityError
 from django.http import HttpResponse
 from django.shortcuts import render
@@ -13,19 +14,21 @@ from rest_framework.permissions import (AllowAny, IsAuthenticated,
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from api.serializers import (AuthorSerializer, CommentSerializer,
-                             CommentsSerializer, EntrySerializer,
-                             FollowSerializer, LikeSerializer, LikesSerializer)
+from api.serializers import (AuthorSerializer, CommentLikeSerializer,
+                             CommentSerializer, CommentsSerializer,
+                             EntrySerializer, FollowSerializer, LikeSerializer,
+                             LikesSerializer)
 from api.services import (make_comment_serializer, make_comments_serializer,
                           make_entry_serializer,
                           make_friends_entries_serializer,
                           make_likes_serializer, make_paginated_comment_likes,
                           make_paginated_comments,
+                          make_paginated_general_likes,
                           make_public_entries_serializer,
                           make_unlisted_entries_serializer,
                           paginated_author_comments)
 from authors.models import Author
-from entries.models import Comment, Entry, Like
+from entries.models import Comment, CommentLike, Entry, Like
 from social.services import (get_follow_requests, get_followings, is_following,
                              is_friend)
 
@@ -582,7 +585,7 @@ class CommentedPaginatedAPI(APIView):
         if (request.user != author.user):
             return Response(f"{request.user} != {author.user}",
                             status=status.HTTP_403_FORBIDDEN)
-        
+
         #added "type" check, fixed "comment" → "content" field, fixed loop
         if request.data.get("type") != "comment":
             return Response("type must be 'comment'",
@@ -642,6 +645,7 @@ class FQIDAuthorCommentedAPI(APIView):
     # Retrieve a list of comments from a given Author using their FQID
     # Enforces FRIENDS visibility rules.
     authentication_classes = [BasicAuthentication, SessionAuthentication]
+    queryset = User.objects.all()
 
     def get(self, request, fqid):
         fqid = str(fqid).replace("127.0.0.1", "localhost")
@@ -721,6 +725,7 @@ class EntryLikesAPI(APIView):
     # Check who liked a given Entry
     # Enforces FRIENDS visibility rules
     authentication_classes = [BasicAuthentication, SessionAuthentication]
+    queryset = User.objects.all()
 
     def get(self, request, author_serial, entry_serial):
         page_num = request.query_params.get('page', None)
@@ -770,6 +775,8 @@ class EntryLikesAPI(APIView):
 class FQIDEntryLikesAPI(APIView):
     # Check who liked a given Entry using the Entry's FQID
     # Enforces FRIENDS visibility rules
+    authentication_classes = [BasicAuthentication, SessionAuthentication]
+    queryset = User.objects.all()
 
     def get(self, request, fqid):
         fqid = str(fqid).replace("127.0.0.1", "localhost")
@@ -819,6 +826,7 @@ class CommentLikesAPI(APIView):
     # Checks who liked a given Comment
     # Enforces FRIENDS visibility rules
     authentication_classes = [BasicAuthentication, SessionAuthentication]
+    queryset = User.objects.all()
 
     def get(self, request, author_serial, entry_serial, comment_fqid):
         fqid = str(fqid).replace("127.0.0.1", "localhost")
@@ -872,28 +880,134 @@ class CommentLikesAPI(APIView):
 
 
 class LikedByAuthorAPI(APIView):
-    authentication_classes = [BasicAuthentication, SessionAuthentication]
+    authentication_classes = [BasicAuthentication]
+    queryset = User.objects.all()
 
     def get(self, request, author_serial):
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
+        try:
+            author = Author.objects.get(serial=author_serial)
+        except Author.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        print("WE GOT HERE")
+        general_serializer = make_paginated_general_likes(author)
+
+        if general_serializer is not None and general_serializer.is_valid():
+            return Response(general_serializer.data, 
+                            status=status.HTTP_200_OK)
+        elif general_serializer is not None:
+            return Response(general_serializer.errors,
+                            status=status.HTTP_400_BAD_REQUEST)
+        else:
+            return Response(status=status.HTTP_400_BAD_REQUEST)
 
 class FQIDLikedByAuthorAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
+    queryset = User.objects.all()
 
     def get(self, request, fqid):
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
+        fqid = str(fqid).replace("127.0.0.1", "localhost")
+
+        try:
+            author = Author.objects.get(fqid=fqid)
+        except Author.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        general_serializer = make_paginated_general_likes(author)
+
+        if general_serializer is not None and general_serializer.is_valid():
+            return Response(general_serializer.data, 
+                            status=status.HTTP_200_OK)
+        elif general_serializer is not None:
+            return Response(general_serializer.errors,
+                            status=status.HTTP_400_BAD_REQUEST)
+        else:
+            return Response(status=status.HTTP_400_BAD_REQUEST)
 
 class LikeAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
+    queryset = User.objects.all()
 
-    def get(self, request, author_serial):
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
+    def get(self, request, author_serial, like_serial):
+        try:
+            author = Author.objects.get(serial=author_serial)
+        except Author.DoesNotExist:
+            return response(status=status.HTTP_404_NOT_FOUND)
+
+        is_comment_like = False
+        try:
+            like = Like.objects.get(serial=like_serial)
+            like = LikeSerializer(data = {
+                "author": author,
+                "fqid": like.fqid,
+                "published": like.published,
+                "object": like.entry.fqid
+            })
+        except Like.DoesNotExist:
+            is_comment_like = True
+
+        if is_comment_like:
+            try:
+                like = CommentLike.objects.get(serial=like_serial)
+                like = CommentLikeSerializer(data = {
+                    "author": author,
+                    "published": like.published,
+                    "fqid": like.fqid,
+                    "object": like.object
+                })
+            except CommentLike.DoesNotExist:
+                return response("Given Like is not an entry or comment like.",
+                                status=status.HTTP_404_NOT_FOUND)
+
+        if like is not None and like.is_valid():
+            return Response(like.data, status=status.HTTP_200_OK)
+        elif like is not None:
+            return Response(like.errors, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            return Response("Unable to serialize like.", 
+                            status=status.HTTP_400_BAD_REQUEST)
 
 class FQIDLikeAPI(APIView):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
+    queryset = User.objects.all()
 
     def get(self, request, fqid):
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
+        fqid = str(fqid).replace("127.0.0.1", "localhost")
+
+        is_comment_like = False
+        try:
+            like = Like.objects.get(fqid=fqid)
+            author_data = AuthorSerializer(like.author)
+            like = LikeSerializer(data = {
+                "author": author_data.data,
+                "fqid": like.fqid,
+                "published": like.published,
+                "object": like.entry.fqid
+            })
+        except Like.DoesNotExist:
+            is_comment_like = True
+
+        if is_comment_like:
+            try:
+                like = CommentLike.objects.get(fqid=fqid)
+                author_data = AuthorSerializer(like.author)
+                like = CommentLikeSerializer(data = {
+                    "author": author_data.data,
+                    "published": like.published,
+                    "fqid": like.fqid,
+                    "object": like.object
+                })
+            except CommentLike.DoesNotExist:
+                return response("Given Like is not an entry or comment like.",
+                                status=status.HTTP_404_NOT_FOUND)
+
+        if like is not None and like.is_valid():
+            return Response(like.data, status=status.HTTP_200_OK)
+        elif like is not None:
+            return Response(like.errors, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            return Response("Unable to serialize like.", 
+                            status=status.HTTP_400_BAD_REQUEST)
 
 class InboxAPI(APIView):
     # Inbox endpoint for receiving federated objects.

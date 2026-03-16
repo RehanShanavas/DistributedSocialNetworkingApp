@@ -100,6 +100,23 @@ class CommentLikesSerializer(serializers.Serializer):
     size = serializers.IntegerField(min_value=0)
     count = serializers.IntegerField(min_value=0)
 
+class GeneralLikesSerializer(serializers.Serializer):
+    # Wrapper Serializer for likes of all types
+    # Includes:
+    # - type ("likes")
+    # - collection of "like" objects (src)
+    # - the (potential) web address to see all of ONE type of like
+    #   (e.g. all Comment likes or all Entry likes)
+    # - The fqid of these likes (listed as id)
+    # - pagination meta data (page number, size, total count)
+    type = serializers.CharField(default="likes", read_only=True)
+    src = serializers.ListField(child=serializers.DictField())
+    web = serializers.CharField(required=False)
+    id = serializers.CharField()
+    page_number = serializers.IntegerField(min_value=0)
+    size = serializers.IntegerField(min_value=0)
+    count = serializers.IntegerField(min_value=0)
+
 class CommentSerializer(serializers.ModelSerializer):
     # Serializes a Comment object.
     # Includes:

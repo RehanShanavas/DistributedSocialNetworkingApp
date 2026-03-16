@@ -3,8 +3,8 @@
 
 This documentation is derived directly from:
 
-- authentication.md   
-- views.py :contentReference[oaicite:1]{index=1}  
+- authentication.md
+- views.py
 
 All authentication mechanisms, permission classes, and enforcement rules strictly reflect the Django REST implementation.
 
@@ -31,7 +31,7 @@ There is NO OAuth implementation.
 
 ## 1. HTTP Basic Authentication
 
-Used in most endpoints.
+Supported by most protected endpoints.
 
 ### How It Works
 
@@ -43,13 +43,13 @@ Example header:
 
 Authorization: Basic YWxpY2U6cGFzc3dvcmQ=
 
-Used for:
+Used by:
 
 - Authors listing
-- Entries by FQID
-- Following endpoints
+- Most owner-protected endpoints
 - Inbox endpoint
-- Most protected operations
+- FQID image endpoint
+- Endpoints that also allow session-based browser authentication
 
 ---
 
@@ -89,7 +89,7 @@ These allow unauthenticated GET requests:
 - GET author entries (visibility filtered)
 - GET entry image (local)
 
-These use:
+These typically use:
 IsAuthenticatedOrReadOnly
 
 Meaning:
@@ -110,8 +110,30 @@ These require authentication:
 - DELETE entry
 - POST create entry
 - Inbox endpoint
+- FQID-based protected retrieval endpoints
 
-If authentication is missing → 401 Unauthorized.
+If authentication is missing → 401 Unauthorized or 403 depending on framework behavior and endpoint configuration.
+
+---
+
+# Basic vs Session Support
+
+Important distinction:
+
+- Some endpoints support **BasicAuthentication only**.
+- Many endpoints support **BasicAuthentication and SessionAuthentication together**.
+
+Examples of Basic-only endpoints include:
+- `GET /api/authors/`
+- `GET /api/entries/{fqid}/image`
+- `POST /api/authors/{author_serial}/inbox`
+
+Examples of endpoints supporting both Basic and Session authentication include:
+- `GET/PUT /api/authors/{author_serial}/`
+- `GET /api/authors/{serial}/following`
+- `GET /api/authors/{serial}/follow_requests`
+- `GET/PUT/DELETE /api/authors/{author_serial}/entries/{entry_serial}`
+- `GET/POST /api/authors/{author_serial}/entries/`
 
 ---
 
@@ -119,7 +141,7 @@ If authentication is missing → 401 Unauthorized.
 
 Authentication alone is NOT sufficient.
 
-Many endpoints also enforce identity ownership:
+Many endpoints also enforce identity ownership.
 
 Example rule:
 author.user == request.user
@@ -130,7 +152,8 @@ Even if authenticated, you cannot:
 - Edit another author’s profile
 - Delete another author’s entry
 - View another author’s private following list
-- View another author's follow requests
+- View another author’s follow requests
+- Create entries for another author
 
 If identity does not match → 403 Forbidden.
 
@@ -140,7 +163,7 @@ If identity does not match → 403 Forbidden.
 
 | Scenario | Result |
 |------------|----------|
-| No credentials provided | 401 Unauthorized |
+| No credentials provided | 401 Unauthorized or 403 depending on endpoint behavior |
 | Valid credentials but wrong user | 403 Forbidden |
 | Resource does not exist | 404 Not Found |
 
@@ -150,10 +173,11 @@ If identity does not match → 403 Forbidden.
 
 Use Basic Authentication when:
 
-- Accessing API programmatically.
+- Accessing the API programmatically.
 - Performing automated tests.
 - Simulating federated node behavior.
-- Posting to inbox endpoint.
+- Posting to the inbox endpoint.
+- Accessing endpoints that do not support session auth.
 
 ---
 
@@ -163,7 +187,7 @@ Use Session Authentication when:
 
 - Interacting via browser.
 - Using Django login system.
-- Building web frontend tied to Django sessions.
+- Building a web frontend tied to Django sessions.
 
 ---
 
@@ -198,41 +222,34 @@ The following are NOT supported:
 Basic Authentication:
 
 - Must be used over HTTPS in production.
-- Credentials sent in every request.
-- No expiration built-in.
+- Credentials are sent in every request.
+- No expiration is built in.
 
 Session Authentication:
 
 - Uses Django session cookies.
-- CSRF protection applies in browser context.
+- Best suited for browser workflows.
 
 ---
 
-# Example Requests
+# Example Cases
 
-## Authenticated Request (Basic)
+## Case 1: Public read
 
-GET /api/authors/?page=1&size=5
+Reading a public author profile:
 
-Headers:
-
-Authorization: Basic YWxpY2U6cGFzc3dvcmQ=
-
----
-
-## Unauthorized Request
-
-GET /api/authors/?page=1&size=5
+GET /api/authors/{author_serial}/
 
 Response:
 
-401 Unauthorized
+200 OK
+
+No authentication required.
 
 ---
 
-## Forbidden Request
+## Case 2: Owner-only protected action
 
-Authenticated as Alice  
 Trying to update Bob’s profile:
 
 PUT /api/authors/{bob_serial}/
@@ -241,16 +258,30 @@ Response:
 
 403 Forbidden
 
+if authenticated as someone else.
+
+---
+
+## Case 3: Missing credentials on a protected endpoint
+
+Requesting follow requests without authentication:
+
+GET /api/authors/{serial}/follow_requests
+
+Response:
+
+401 Unauthorized or 403 depending on framework/authentication flow.
+
 ---
 
 # Summary
 
 Authentication in this API:
 
-- Uses Basic and Session authentication.
+- Uses Basic and Session authentication depending on the endpoint.
 - Enforces identity-based ownership.
-- Differentiates 401 vs 403 correctly.
-- Applies permission classes at view level.
+- Differentiates authentication failure from authorization failure.
+- Applies permission classes at the view level.
 - Does not support modern token systems.
 - Is simple but secure if deployed properly (HTTPS required).
 
@@ -258,10 +289,5 @@ This documentation fully covers:
 
 - When authentication is required
 - How to authenticate
-- Why identity checks exist
-- How 401 vs 403 are used
-- What is not implemented
-- Security implications
-- Implementation behavior
-
-All strictly aligned with the codebase.
+- Which endpoints support which auth styles
+- How ownership checks are enforced

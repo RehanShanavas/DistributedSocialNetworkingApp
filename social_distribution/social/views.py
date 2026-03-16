@@ -138,6 +138,24 @@ def cancel_request(request, author_serial):
 
     return redirect("authors:public_profile", author_serial=author_serial)
 
+@login_required
+def friends_view(request):
+    # Display all mutual followers (friends) of the logged-in author.
+
+    me = request.user.author
+
+    following_me_ids = Follow.objects.filter(
+        target=me, status="ACCEPTED"
+    ).values_list('actor', flat=True)
+
+    friends = Follow.objects.filter(
+        actor=me,
+        status="ACCEPTED",
+        target__in=following_me_ids
+    ).select_related("target")
+
+    return render(request, "social/friends.html", {"friends": friends})
+
 
 @login_required
 def toggle_follow(request, author_serial):
@@ -157,6 +175,10 @@ def toggle_follow(request, author_serial):
         elif follow.status == "PENDING":
             follow.delete()
             return JsonResponse({"status": "NONE"})
+        elif follow.status == "REJECTED":
+            follow.status = "PENDING"
+            follow.save()
+            return JsonResponse({"status": "PENDING"})
     else:
         Follow.objects.create(actor=actor, target=target, status="PENDING")
         return JsonResponse({"status": "PENDING"})

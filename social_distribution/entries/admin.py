@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Entry
+from .models import Comment, CommentLike, Entry, Like
 
 
 class EntryAdmin(admin.ModelAdmin):
@@ -18,3 +18,6 @@ class EntryAdmin(admin.ModelAdmin):
     ]
 
 admin.site.register(Entry, EntryAdmin)
+admin.site.register(Comment)
+admin.site.register(CommentLike)
+admin.site.register(Like)

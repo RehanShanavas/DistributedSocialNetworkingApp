@@ -7,17 +7,20 @@ Comprehensive Django test covering:
 """
 
 import uuid
+#magicmock -> fake object, can configure to return whatever you want (like a fake HTTP response)
+#patch -> temporarily replace a function/object with a fake for the duration of one test
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
 from django.urls import reverse
 
 from authors.models import Author
-from entries.models import Comment, Entry, Like
-from entries.services import get_entries_for
+from entries.models import Comment, CommentLike, Entry, Like
+from entries.services import (_github_event_to_entry, get_entries_for,
+                              sync_github_activity)
 from social.models import Follow
 from social.services import is_following, is_friend
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -44,6 +47,21 @@ def make_entry(author, title="Hello", content="World",
         visibility=visibility,
     )
 
+
+def make_comment(entry, author, content="A comment"):
+    return Comment.objects.create(entry=entry, author=author, content=content)
+
+
+def _make_push_event(event_id="111", repo="user/repo", commits=None, ref="refs/heads/main"):
+    """Return a minimal PushEvent dict."""
+    payload = {"ref": ref, "commits": commits or []}
+    return {"id": event_id, "type": "PushEvent",
+            "repo": {"name": repo}, "payload": payload}
+
+
+def _make_event(event_id, etype, repo="user/repo", payload=None):
+    return {"id": event_id, "type": etype,
+            "repo": {"name": repo}, "payload": payload or {}}
 
 # ===========================================================================
 # IDENTITY TESTS
@@ -833,3 +851,329 @@ class SignupTests(TestCase):
         })
         # Just verify the login form itself won't raise for a verified user
         self.assertTrue(Author.objects.get(user=user).admin_verified)
+
+
+# ===========================================================================
+# COMMENT LIKES TESTS
+# ===========================================================================
+
+class CommentLikeTests(TestCase):
+    """
+    User story: Authors can like comments.
+    User story: Liking a comment again un-likes it (toggle).
+    User story: Comment like count is visible on the entry detail page.
+    """
+
+    def setUp(self):
+        self.client = Client()
+        self.user_a, self.alice = make_user_and_author("alice")
+        self.user_b, self.bob = make_user_and_author("bob")
+        self.entry = make_entry(self.alice, visibility="PUBLIC")
+        self.comment = make_comment(self.entry, self.alice, content="Nice entry!")
+
+    def _like_url(self, comment=None):
+        c = comment or self.comment
+        return reverse("comment_like", kwargs={"serial": str(c.serial)})
+
+    def _detail_url(self, entry=None):
+        e = entry or self.entry
+        return reverse("entry_detail", kwargs={"serial": str(e.serial)})
+
+    # like is created in DB
+    def test_authenticated_user_can_like_comment(self):
+        self.client.login(username="bob", password="testpass123")
+        response = self.client.post(self._like_url())
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(
+            CommentLike.objects.filter(comment=self.comment, author=self.bob).exists()
+        )
+
+    # json response shape & values
+    def test_like_response_is_json_with_liked_and_count(self):
+        self.client.login(username="bob", password="testpass123")
+        response = self.client.post(self._like_url())
+        data = response.json()
+        self.assertIn("liked", data)
+        self.assertIn("count", data)
+        self.assertTrue(data["liked"])
+        self.assertEqual(data["count"], 1)
+
+    # toggle behaviour (unlike)
+    def test_liking_twice_removes_like(self):
+        """Second POST to the comment like endpoint acts as an un-like."""
+        self.client.login(username="bob", password="testpass123")
+        self.client.post(self._like_url())           # like
+        response = self.client.post(self._like_url())  # unlike
+        data = response.json()
+        self.assertFalse(data["liked"])
+        self.assertEqual(data["count"], 0)
+        self.assertFalse(
+            CommentLike.objects.filter(comment=self.comment, author=self.bob).exists()
+        )
+
+    # multiple distinct likes
+    def test_like_count_increments_per_unique_author(self):
+        """Each distinct author adds one to the count."""
+        CommentLike.objects.create(comment=self.comment, author=self.alice)
+        CommentLike.objects.create(comment=self.comment, author=self.bob)
+        self.assertEqual(self.comment.likes.count(), 2)
+
+    # unique_together DB constraint
+    def test_duplicate_like_not_created(self):
+        """unique_together prevents the same author liking a comment twice."""
+        CommentLike.objects.create(comment=self.comment, author=self.bob)
+        with self.assertRaises(Exception):
+            CommentLike.objects.create(comment=self.comment, author=self.bob)
+
+    # auth required to like
+    def test_unauthenticated_user_cannot_like_comment(self):
+        response = self.client.post(self._like_url())
+        self.assertNotEqual(response.status_code, 200)
+        self.assertFalse(CommentLike.objects.exists())
+
+    # post-only endpoint
+    def test_get_request_to_like_endpoint_is_rejected(self):
+        """Only POST is accepted; GET should return 403."""
+        self.client.login(username="bob", password="testpass123")
+        response = self.client.get(self._like_url())
+        self.assertEqual(response.status_code, 403)
+
+    # self-like allowed
+    def test_author_can_like_their_own_comment(self):
+        self.client.login(username="alice", password="testpass123")
+        response = self.client.post(self._like_url())
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(
+            CommentLike.objects.filter(comment=self.comment, author=self.alice).exists()
+        )
+
+    # count renders in template
+    def test_comment_like_count_visible_on_entry_detail(self):
+        """Like count renders on the entry detail page."""
+        CommentLike.objects.create(comment=self.comment, author=self.bob)
+        self.client.login(username="alice", password="testpass123")
+        response = self.client.get(self._detail_url())
+        self.assertContains(response, "1")
+
+    # cascade delete
+    def test_deleting_comment_removes_its_likes(self):
+        """CommentLike is cascade-deleted when the comment is deleted."""
+        CommentLike.objects.create(comment=self.comment, author=self.bob)
+        self.assertEqual(CommentLike.objects.count(), 1)
+        self.comment.delete()
+        self.assertEqual(CommentLike.objects.count(), 0)
+
+
+# ===========================================================================
+# GITHUB ACTIVITY TESTS
+# ===========================================================================
+
+class GithubEventToEntryTests(TestCase):
+    """Unit tests for _github_event_to_entry helper (no HTTP calls)."""
+
+    def test_push_event_with_commits(self):
+        event = _make_push_event(
+            commits=[{"message": "fix: typo"}, {"message": "feat: new thing"}]
+        )
+        title, content = _github_event_to_entry(event)
+        self.assertIn("2 commit", title)
+        self.assertIn("user/repo", title)
+        self.assertIn("fix: typo", content)
+
+    def test_push_event_without_commits_uses_branch(self):
+        event = _make_push_event(commits=[], ref="refs/heads/dev")
+        title, content = _github_event_to_entry(event)
+        self.assertIn("dev", title)
+        self.assertIn("user/repo", title)
+
+    def test_create_event(self):
+        payload = {"ref_type": "branch", "ref": "feature-x"}
+        event = _make_event("2", "CreateEvent", payload=payload)
+        title, content = _github_event_to_entry(event)
+        self.assertIn("branch", title)
+        self.assertIn("feature-x", title)
+
+    def test_pull_request_event(self):
+        payload = {
+            "action": "opened",
+            "pull_request": {"title": "My PR", "html_url": "https://github.com/pr/1", "number": 42},
+        }
+        event = _make_event("3", "PullRequestEvent", payload=payload)
+        title, _ = _github_event_to_entry(event)
+        self.assertIn("Opened", title)
+        self.assertIn("42", title)
+        self.assertIn("My PR", title)
+
+    def test_issues_event(self):
+        payload = {
+            "action": "closed",
+            "issue": {"title": "Bug report", "html_url": "https://github.com/issue/5", "number": 5},
+        }
+        event = _make_event("4", "IssuesEvent", payload=payload)
+        title, _ = _github_event_to_entry(event)
+        self.assertIn("Closed", title)
+        self.assertIn("5", title)
+
+    def test_watch_event(self):
+        event = _make_event("5", "WatchEvent", repo="someone/cool-lib")
+        title, _ = _github_event_to_entry(event)
+        self.assertIn("Starred", title)
+        self.assertIn("someone/cool-lib", title)
+
+    def test_fork_event(self):
+        payload = {"forkee": {"full_name": "me/cool-lib"}}
+        event = _make_event("6", "ForkEvent", repo="someone/cool-lib", payload=payload)
+        title, _ = _github_event_to_entry(event)
+        self.assertIn("Forked", title)
+        self.assertIn("me/cool-lib", title)
+
+    def test_release_event(self):
+        payload = {"release": {"tag_name": "v1.0.0", "html_url": "https://github.com/rel/1"}}
+        event = _make_event("7", "ReleaseEvent", payload=payload)
+        title, _ = _github_event_to_entry(event)
+        self.assertIn("v1.0.0", title)
+
+    def test_delete_event(self):
+        payload = {"ref_type": "branch", "ref": "old-branch"}
+        event = _make_event("8", "DeleteEvent", payload=payload)
+        title, _ = _github_event_to_entry(event)
+        self.assertIn("Deleted", title)
+        self.assertIn("old-branch", title)
+
+    def test_unknown_event_returns_empty(self):
+        event = _make_event("9", "SomeWeirdEvent")
+        title, content = _github_event_to_entry(event)
+        self.assertEqual(title, "")
+        self.assertEqual(content, "")
+
+    def test_returns_markdown_link_for_repo(self):
+        event = _make_event("10", "WatchEvent", repo="org/proj")
+        title, _ = _github_event_to_entry(event)
+        self.assertIn("https://github.com/org/proj", title)
+
+
+class SyncGithubActivityTests(TestCase):
+    """Integration-style tests for sync_github_activity (requests mocked)."""
+
+    def setUp(self):
+        self.user, self.author = make_user_and_author("gh_user")
+        self.author.github = "https://github.com/gh_user"
+        self.author.save()
+
+    def _mock_response(self, events):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = events
+        return mock_resp
+
+    # @patch -> replaces requests.get inside entries/services.py with a MagicMock
+    # passes that mock in as the extra argument (mock_get)
+    # restores the real requests.get after the test finishes
+    @patch("entries.services.requests.get")
+    def test_creates_entry_for_new_push_event(self, mock_get):
+        events = [_make_push_event("evt1", commits=[{"message": "init commit"}])]
+        mock_get.return_value = self._mock_response(events)
+
+        sync_github_activity(self.author)
+
+        self.assertEqual(Entry.objects.filter(github_event_id="evt1").count(), 1)
+        entry = Entry.objects.get(github_event_id="evt1")
+        self.assertEqual(entry.visibility, "PUBLIC")
+        self.assertEqual(entry.content_type, "text/markdown")
+        self.assertEqual(entry.author, self.author)
+
+    @patch("entries.services.requests.get")
+    def test_does_not_duplicate_existing_event(self, mock_get):
+        Entry.objects.create(
+            author=self.author, title="old", content="old",
+            content_type="text/markdown", visibility="PUBLIC",
+            github_event_id="evt_dup",
+        )
+        events = [_make_push_event("evt_dup", commits=[{"message": "dup commit"}])]
+        mock_get.return_value = self._mock_response(events)
+
+        sync_github_activity(self.author)
+
+        self.assertEqual(Entry.objects.filter(github_event_id="evt_dup").count(), 1)
+
+    @patch("entries.services.requests.get")
+    def test_skips_author_with_no_github(self, mock_get):
+        self.author.github = ""
+        self.author.save()
+
+        sync_github_activity(self.author)
+
+        mock_get.assert_not_called()
+        self.assertFalse(Entry.objects.filter(github_event_id__gt="").exists())
+
+    @patch("entries.services.requests.get")
+    def test_handles_non_200_response_gracefully(self, mock_get):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 403
+        mock_get.return_value = mock_resp
+
+        sync_github_activity(self.author)  # should not raise
+
+        self.assertFalse(Entry.objects.filter(github_event_id__gt="").exists())
+
+    @patch("entries.services.requests.get")
+    def test_handles_network_error_gracefully(self, mock_get):
+        mock_get.side_effect = Exception("network error")
+
+        sync_github_activity(self.author)  # should not raise
+
+        self.assertFalse(Entry.objects.filter(github_event_id__gt="").exists())
+
+    @patch("entries.services.requests.get")
+    def test_skips_unknown_event_type(self, mock_get):
+        events = [_make_event("evt_unk", "UnknownEvent")]
+        mock_get.return_value = self._mock_response(events)
+
+        sync_github_activity(self.author)
+
+        self.assertFalse(Entry.objects.filter(github_event_id="evt_unk").exists())
+
+    @patch("entries.services.requests.get")
+    def test_imports_multiple_events(self, mock_get):
+        events = [
+            _make_push_event("e1", commits=[{"message": "commit A"}]),
+            _make_event("e2", "WatchEvent", repo="other/repo"),
+            _make_event("e3", "CreateEvent", payload={"ref_type": "branch", "ref": "main"}),
+        ]
+        mock_get.return_value = self._mock_response(events)
+
+        sync_github_activity(self.author)
+
+        self.assertEqual(Entry.objects.filter(github_event_id__in=["e1", "e2", "e3"]).count(), 3)
+
+    @patch("entries.services.cache")
+    @patch("entries.services.requests.get")
+    def test_cache_throttle_prevents_second_sync(self, mock_get, mock_cache):
+        # Simulate cache hit on second call
+        mock_cache.get.return_value = True
+
+        sync_github_activity(self.author)
+
+        mock_get.assert_not_called()
+
+    @patch("entries.services.requests.get")
+    def test_username_extracted_from_github_url(self, mock_get):
+        self.author.github = "https://github.com/myusername/"
+        self.author.save()
+        mock_get.return_value = self._mock_response([])
+
+        sync_github_activity(self.author)
+
+        call_url = mock_get.call_args[0][0]
+        self.assertIn("myusername", call_url)
+
+    @patch("entries.services.requests.get")
+    def test_push_event_without_commits_still_creates_entry(self, mock_get):
+        events = [_make_push_event("evt_nc", commits=[], ref="refs/heads/feature")]
+        mock_get.return_value = self._mock_response(events)
+
+        sync_github_activity(self.author)
+
+        self.assertEqual(Entry.objects.filter(github_event_id="evt_nc").count(), 1)
+        entry = Entry.objects.get(github_event_id="evt_nc")
+        self.assertIn("feature", entry.title)

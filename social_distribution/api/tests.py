@@ -119,7 +119,7 @@ class SingleAuthorAPITests(TestCase):
 
     def test_get_author_returns_correct_data(self):
         response = self.client.get(self.url)
-        self.assertEqual(response.data["display_name"], "Alice")
+        self.assertEqual(response.data["displayName"], "Alice")
 
     def test_get_author_contains_type_field(self):
         response = self.client.get(self.url)
@@ -135,7 +135,7 @@ class SingleAuthorAPITests(TestCase):
     def test_put_author_updates_display_name(self):
         self.client.force_authenticate(user=self.user)
         response = self.client.put(self.url, {
-            "display_name": "Alice Updated",
+            "displayName": "Alice Updated",
             "github": "",
             "profile_image": "",
             "description": "",
@@ -194,14 +194,14 @@ class FollowingAPITests(TestCase):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         # Response should contain bob's data
-        display_names = [a["display_name"] for a in response.data]
+        display_names = [a["displayName"] for a in response.data]
         self.assertIn("Bob", display_names)
 
     def test_get_following_excludes_pending_follows(self):
         Follow.objects.create(actor=self.alice, target=self.bob, status="PENDING")
         self.client.force_authenticate(user=self.user)
         response = self.client.get(self.url)
-        display_names = [a["display_name"] for a in response.data]
+        display_names = [a["displayName"] for a in response.data]
         self.assertNotIn("Bob", display_names)
 
     def test_get_following_nonexistent_author_returns_404(self):
@@ -340,7 +340,8 @@ class EntryLocalAPITests(TestCase):
         self.client.force_authenticate(user=self.user)
         response = self.client.delete(self._url())
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(Entry.objects.filter(serial=self.entry.serial).exists())
+        self.entry.refresh_from_db()
+        self.assertEqual(self.entry.visibility, "DELETED")
 
     def test_delete_entry_by_wrong_user_returns_403(self):
         self.client.force_authenticate(user=self.other_user)
@@ -548,9 +549,10 @@ class CommentedAPITests(TestCase):
     def _url(self, author=None, comment=None):
         a = author or self.alice
         c = comment or self.comment
+        # c.id → c.serial
         return reverse("api:get_comment_by_serials", kwargs={
             "author_serial": str(a.serial),
-            "comment_serial": c.id,
+            "comment_serial": str(c.serial),
         })
 
     def test_get_comment_returns_200(self):
@@ -564,9 +566,11 @@ class CommentedAPITests(TestCase):
         self.assertEqual(response.data["type"], "comment")
 
     def test_get_comment_nonexistent_returns_404(self):
+        import uuid
+        # 99999 → uuid.uuid4()
         url = reverse("api:get_comment_by_serials", kwargs={
             "author_serial": str(self.alice.serial),
-            "comment_serial": 99999,
+            "comment_serial": str(uuid.uuid4()),
         })
         self.client.force_authenticate(user=self.user)
         response = self.client.get(url)

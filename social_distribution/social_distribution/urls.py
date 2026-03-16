@@ -7,12 +7,12 @@ from django.shortcuts import redirect, render
 from django.urls import include, path
 from drf_spectacular.views import (SpectacularAPIView, SpectacularRedocView,
                                    SpectacularSwaggerView)
-from entries.views import (entry_comment, entry_create, entry_delete,
-                           entry_detail, entry_edit, entry_image, entry_like,
-                           entry_list)
+from entries.views import (comment_like, entry_comment, entry_create,
+                           entry_delete, entry_detail, entry_edit, entry_image,
+                           entry_like, entry_list)
 from social.views import (approve_follow, cancel_request, follow_requests_view,
-                          followers_view, following_view, reject_follow,
-                          send_follow_request, unfollow)
+                          followers_view, following_view, friends_view,
+                          reject_follow, send_follow_request, unfollow)
 
 
 def home(request):
@@ -64,6 +64,8 @@ urlpatterns = [
 
     path("followers/", followers_view, name="followers"),
     path("following/", following_view, name="following"),
+    path("friends/", friends_view, name="friends"),
+    path("comments/<uuid:serial>/like/", comment_like, name="comment_like"),
 
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),

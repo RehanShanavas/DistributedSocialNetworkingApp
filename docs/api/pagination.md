@@ -12,7 +12,7 @@ Pagination in this API:
 - Uses Django's `Paginator` internally.
 - Returns `400 Bad Request` for invalid or missing pagination parameters.
 
-There are NO default page values automatically applied by the API.
+There are NO default page values automatically applied by paginated endpoints.
 
 ---
 
@@ -26,12 +26,12 @@ All paginated endpoints require:
 | size | integer | 5 | Yes | Must be ≥ 1 | Number of items per page |
 
 If:
-- page is missing → 400
-- size is missing → 400
-- page < 1 → 400
-- size < 1 → 400
-- page not integer → 400
-- size not integer → 400
+- `page` is missing → `400`
+- `size` is missing → `400`
+- `page < 1` → `400`
+- `size < 1` → `400`
+- `page` is not an integer → `400`
+- `size` is not an integer → `400`
 
 ---
 
@@ -46,9 +46,11 @@ Pagination is required for the following endpoints:
 | GET /api/authors/{author_serial}/entries/{entry_serial}/comments | Entry comments |
 | GET /api/entries/{fqid}/comments | Entry comments via FQID |
 | GET /api/authors/{author_serial}/commented | Author comments |
-| Paginated likes endpoints (internal service support) | Entry likes |
+| GET /api/authors/{author_serial}/liked | Likes made by an author |
+| GET /api/authors/{fqid}/liked | Likes made by an author via FQID |
+| Dedicated entry/comment likes endpoints | Likes on entries or comments |
 
-If pagination parameters are missing → 400 Bad Request.
+If pagination parameters are missing → `400 Bad Request`.
 
 ---
 
@@ -64,6 +66,11 @@ Paginated responses use a consistent metadata structure.
 | size | integer | 5 | Number of items returned |
 | count | integer | 12 | Total number of items across all pages |
 
+Depending on the serializer, the collection payload is usually stored in:
+
+- `src` for comments and likes wrappers
+- `src` for paginated entry wrappers in this codebase
+
 ---
 
 # Example: Paginated Comments Response
@@ -71,8 +78,8 @@ Paginated responses use a consistent metadata structure.
 ```json
 {
   "type": "comments",
-  "comments": [],
-  "entry_id": "http://localhost:8000/api/entries/123",
+  "src": [],
+  "web": "http://localhost:8000/entries/123",
   "id": "http://localhost:8000/api/entries/123/comments",
   "page_number": 1,
   "size": 5,
@@ -85,12 +92,32 @@ Paginated responses use a consistent metadata structure.
 | Field | Type | Example | Purpose |
 |--------|--------|-----------|------------|
 | type | string | "comments" | Identifies paginated object type |
-| comments | array | [] | Page subset of comment objects |
-| entry_id | string | Entry FQID | Resource owner |
-| id | string | URL | Resource URL |
+| src | array | [] | Page subset of comment objects |
+| web | string | Web URL | Web-facing resource URL |
+| id | string | API URL | Resource API URL |
 | page_number | integer | 1 | Current page |
 | size | integer | 5 | Page size |
 | count | integer | 12 | Total items |
+
+---
+
+# Example: Paginated Likes Response
+
+```json
+{
+  "type": "likes",
+  "src": [],
+  "web": "http://localhost:8000/entries/123",
+  "id": "http://localhost:8000/api/entries/123/likes",
+  "page_number": 1,
+  "size": 5,
+  "count": 12
+}
+```
+
+Important:
+- The likes wrappers use `src`, not `likes`, in the serializer-backed paginated form.
+- The comments wrappers use `src`, not `comments`, in the serializer-backed paginated form.
 
 ---
 
@@ -103,8 +130,8 @@ Embedded comments and likes inside Entry responses:
 - Return only the 5 most recent items.
 - Include metadata.
 - Do NOT require query parameters.
-- Use size = min(total, 5).
-- page_number always defaults to 1.
+- Use `size = min(total, 5)`.
+- `page_number` defaults to `1`.
 
 Full pagination requires calling the dedicated paginated endpoints.
 
@@ -114,16 +141,18 @@ Full pagination requires calling the dedicated paginated endpoints.
 
 Internally:
 
-- Uses Django `Paginator`.
-- Wrapped in service functions.
-- If page out of range → returns None → translated to 404 or 400 depending on context.
-- Errors handled explicitly in views.
+- Uses Django `Paginator`
+- Wrapped in service functions
+- If page is out of range, serializer helpers may return `None`
+- Views then translate that into the appropriate response
 
 Internal helper functions include:
 
-- make_paginated_comments :contentReference[oaicite:3]{index=3}  
-- make_paginated_likes :contentReference[oaicite:4]{index=4}  
-- paginated_author_comments :contentReference[oaicite:5]{index=5}  
+- `make_paginated_comments`
+- `make_paginated_likes`
+- `make_paginated_comment_likes`
+- `make_paginated_general_likes`
+- `paginated_author_comments`
 
 ---
 
@@ -131,11 +160,11 @@ Internal helper functions include:
 
 Pagination is mandatory to:
 
-- Prevent unbounded database queries.
-- Ensure predictable response size.
-- Avoid performance issues.
-- Enforce consistent API structure.
-- Simplify federation and caching.
+- Prevent unbounded database queries
+- Ensure predictable response size
+- Avoid performance issues
+- Enforce consistent API structure
+- Simplify federation and caching
 
 ---
 
@@ -143,11 +172,11 @@ Pagination is mandatory to:
 
 Pagination is NOT used:
 
-- When retrieving a single object.
-- For following lists.
-- For follow requests.
-- For single entry retrieval.
-- For single author retrieval.
+- When retrieving a single object
+- For following lists
+- For follow requests
+- For single entry retrieval
+- For single author retrieval
 
 ---
 
@@ -184,7 +213,7 @@ Response:
 3. Consistent metadata format.
 4. Embedded limited pagination (5 items).
 5. Clean separation between embedded summaries and full lists.
-6. Defensive programming (returns 400 early on validation errors).
+6. Defensive programming with early validation failures.
 
 ---
 
@@ -192,13 +221,13 @@ Response:
 
 Pagination in this API:
 
-- Is strictly enforced.
-- Requires page and size.
-- Uses Django Paginator.
+- Is strictly enforced where required.
+- Requires `page` and `size`.
+- Uses Django `Paginator`.
 - Returns metadata consistently.
 - Defaults embedded lists to 5 items.
-- Returns 400 for invalid input.
-- Returns 404 if resource does not exist.
+- Returns `400` for invalid input.
+- Returns `404` if the target resource does not exist.
 
 This documentation fully covers:
 
@@ -211,4 +240,4 @@ This documentation fully covers:
 - Error behavior
 - Implementation details
 
-All strictly aligned with the codebase.
+All aligned with the codebase and serializer-backed response wrappers.

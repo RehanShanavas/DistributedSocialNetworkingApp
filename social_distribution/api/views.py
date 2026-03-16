@@ -98,7 +98,7 @@ class AuthorsAPI(APIView):
         except ValueError:
             return Response(status=status.HTTP_400_BAD_REQUEST)
 
-        pages = Paginator(Author.objects.all(), authors_per_page)
+        pages = Paginator(Author.objects.order_by("id"), authors_per_page)
 
         try:
             author_page = pages.get_page(page_num)

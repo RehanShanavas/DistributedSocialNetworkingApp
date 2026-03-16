@@ -93,7 +93,7 @@ class CommentLikesSerializer(serializers.Serializer):
     # - the fqid of these likes (listed as id)
     # - pagination meta data (page number, size, total count)
     type = serializers.CharField(default="likes", read_only=True)
-    src = LikeSerializer(many=True)
+    src = CommentLikeSerializer(many=True)
     web = serializers.CharField()
     id = serializers.CharField()
     page_number = serializers.IntegerField(min_value=0)

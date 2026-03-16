@@ -32,6 +32,13 @@ strong:hover {
     color: #eeebf7;
 }
 
+a {
+    color: #eaebff
+}
+a:visited {
+    color: rgb(147, 160, 187);
+}
+
 button, .btn {
     background-color: #7b50d0;
     font-family: 'Iceberg', sans-serif;
@@ -266,7 +273,7 @@ button:active {
     color: #9db3e1;
 }
 
-.user-link {
+.user-frame a {
     font-weight: 600;
     font-size: 1rem;
     color: #e0e7e9;
@@ -274,7 +281,7 @@ button:active {
     transition: color 0.2s ease;
 }
 
-.user-link:hover {
+.user-frame a:hover {
     color: #9db3e1;
 }
 
@@ -372,12 +379,16 @@ button:active {
     font-size: 0.9rem;
     font-weight: 600;
     text-decoration: none;
-    color: #fff;
+    color: #25002e;
     background-color: #8e68ff;
     border-radius: 6px;
     border: 1px solid #8e68ff;
     transition: all 0.2s ease;
     max-width: max-content;
+}
+
+.edit-profile-link:visited{
+    color: #25002e;
 }
 
 .edit-profile-link:hover {

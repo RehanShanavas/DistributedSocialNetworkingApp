@@ -166,7 +166,7 @@ class EntrySerializer(serializers.ModelSerializer):
     likes = LikesSerializer(required=False)
     comments = CommentsSerializer(required=False)
     id = serializers.CharField(source="fqid")
-    web = serializers.CharField(read_only=True)
+    web = serializers.CharField()
     contentType = serializers.CharField(source="content_type")
 
     class Meta:

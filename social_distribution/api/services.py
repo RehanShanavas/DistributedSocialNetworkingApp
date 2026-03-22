@@ -1,21 +1,21 @@
-from authors.models import Author
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.forms.models import model_to_dict
-from entries.models import Comment, CommentLike, Entry, Like
-from entries.services import (get_friends_author_access,
-                              get_public_author_access,
-                              get_unlisted_author_access)
 from requests import request as httpRequest
 from rest_framework import status
 from rest_framework.response import Response
-from social.models import Follow
-from social.services import is_friend
 
 from api.serializers import (AuthorSerializer, CommentLikeSerializer,
                              CommentLikesSerializer, CommentSerializer,
                              CommentsSerializer, EntriesSerializer,
                              EntrySerializer, GeneralLikesSerializer,
                              LikeSerializer, LikesSerializer)
+from authors.models import Author
+from entries.models import Comment, CommentLike, Entry, Like
+from entries.services import (get_friends_author_access,
+                              get_public_author_access,
+                              get_unlisted_author_access)
+from social.models import Follow
+from social.services import is_friend
 
 
 # FIXME: These are a hardcoded username and password I use.
@@ -166,7 +166,7 @@ def deserialize_like(like_json):
     like, errors = deserialize_json(Like(), data_names, like_json)
 
     if errors:
-        return [None, None, None], errors
+        return None, errors
 
     if Like.objects.filter(fqid=like.fqid).exists():
         saved_like = Like.objects.get(fqid=like.fqid)
@@ -205,7 +205,7 @@ def deserialize_likes(likes_json):
     for like in likes_obj:
         like_model, errors = deserialize_like(like)
 
-        if not errors:
+        if errors:
             return None, errors
 
 

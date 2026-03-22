@@ -1,13 +1,11 @@
 from base64 import b64decode
 
-from authors.models import Author
 from django.contrib.auth.models import User
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.db.models import QuerySet
 from django.db.utils import IntegrityError
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
-from entries.models import Comment, CommentLike, Entry, Like
 from rest_framework import status
 from rest_framework.authentication import (BasicAuthentication,
                                            SessionAuthentication)
@@ -15,8 +13,6 @@ from rest_framework.permissions import (AllowAny, IsAuthenticated,
                                         IsAuthenticatedOrReadOnly)
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from social.services import (get_follow_requests, get_followings, is_following,
-                             is_friend)
 
 from api.serializers import (AuthorSerializer, CommentLikeSerializer,
                              CommentSerializer, CommentsSerializer,
@@ -34,6 +30,10 @@ from api.services import (deserialize_comment, deserialize_entry,
                           make_unlisted_entries_serializer,
                           paginated_author_comments, return_serializer,
                           validate_requester_perms)
+from authors.models import Author
+from entries.models import Comment, CommentLike, Entry, Like
+from social.services import (get_follow_requests, get_followings, is_following,
+                             is_friend)
 
 
 # Create your views here.
@@ -727,22 +727,22 @@ class InboxAPI(APIView):
     def post_entry(self, request, author):
         _, error = deserialize_entry(request.data, request.user)
 
-        self.respond_to_post(error)
+        return self.respond_to_post(error)
 
     def post_follow(self, request, author):
         _, error = deserialize_follow(request.data, request.user)
 
-        self.respond_to_post(error)
+        return self.respond_to_post(error)
 
     def post_comment(self, request, author):
         _, error = deserialize_comment(request.data, request.user)
 
-        self.respond_to_post(error)
+        return self.respond_to_post(error)
 
     def post_like(self, request, author):
         _, error = deserialize_like(request.data, request.user)
 
-        self.respond_to_post(error)
+        return self.respond_to_post(error)
 
     def post(self, request, author_serial):
         author = get_object_or_404(Author, serial=author_serial)

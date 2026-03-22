@@ -104,7 +104,7 @@ from .forms import AuthorEditForm
 def edit_profile_view(request):
     # Allow an authenticated author to edit their profile.
     # Updates Author fields and redirects back to their profile.
-    author = request.user.author
+    author = Author.objects.get(user=request.user)
 
     if request.method == "POST":
         form = AuthorEditForm(request.POST, instance=author)

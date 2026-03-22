@@ -203,7 +203,7 @@ def deserialize_likes(likes_json):
         return likes, ""
 
     for like in likes_obj:
-        like_model, errors = deserialize_like(like, user)
+        like_model, errors = deserialize_like(like)
 
         if not errors:
             return None, errors

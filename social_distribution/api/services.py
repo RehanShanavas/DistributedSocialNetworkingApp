@@ -1,20 +1,20 @@
+from authors.models import Author
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.forms.models import model_to_dict
+from entries.models import Comment, CommentLike, Entry, Like
+from entries.services import (get_friends_author_access,
+                              get_public_author_access,
+                              get_unlisted_author_access)
 from rest_framework import status
 from rest_framework.response import Response
+from social.models import Follow
+from social.services import is_friend
 
 from api.serializers import (AuthorSerializer, CommentLikeSerializer,
                              CommentLikesSerializer, CommentSerializer,
                              CommentsSerializer, EntriesSerializer,
                              EntrySerializer, GeneralLikesSerializer,
                              LikeSerializer, LikesSerializer)
-from authors.models import Author
-from entries.models import Comment, CommentLike, Entry, Like
-from entries.services import (get_friends_author_access,
-                              get_public_author_access,
-                              get_unlisted_author_access)
-from social.models import Follow
-from social.services import is_friend
 
 
 def deserialize_json(obj, data_names, json):
@@ -93,6 +93,9 @@ def deserialize_entry(entry_json, user):
 
     entry.author = author
 
+    print("We saved the entry")
+    entry.save()
+
     if entry_json.get("comments") is None:
         comments, errors = None, "'comments' field not found"
     else:
@@ -109,9 +112,6 @@ def deserialize_entry(entry_json, user):
 
     if errors:
         return [None, None, None, None], errors
-
-    print("We saved the entry")
-    entry.save()
 
     return [entry, author, likes, comments], ""
 

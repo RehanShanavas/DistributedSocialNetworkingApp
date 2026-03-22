@@ -9,6 +9,7 @@ from social.services import is_friend
 
 from .forms import SignUpForm
 from .models import Author
+from .services import create_author_fqid
 
 
 def signup_view(request):
@@ -20,13 +21,17 @@ def signup_view(request):
         if form.is_valid():
             user: User = form.save()
 
-            Author.objects.create(
+            author = Author(
                 user=user,
                 display_name=form.cleaned_data["display_name"],
                 github=form.cleaned_data.get("github", ""),
                 profile_image=form.cleaned_data.get("profile_image", ""),
                 description=form.cleaned_data.get("description", ""),
             )
+
+            author.fqid = create_author_fqid(request, author)
+
+            author.save()
 
             return redirect("/accounts/login/")
     else:

@@ -34,8 +34,8 @@ class Entry(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.fqid:
-            prefix = "http://localhost:8000/api/authors/"
-            self.fqid = prefix + f"{self.author.serial}/entries/{self.serial}"
+            # author fqid is expected to end in a "/"
+            self.fqid = f"{self.author.fqid}entries/{self.serial}"
         super(Entry, self).save(*args, **kwargs)
 
     def __str__(self):
@@ -54,8 +54,8 @@ class Like(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.fqid:
-            prefix = "http://localhost:8000/api/authors/"
-            self.fqid = prefix + f"{self.author.serial}/liked/{self.serial}"
+            # author fqid expected to end in a "/"
+            self.fqid = f"{self.author.fqid}liked/{self.serial}"
         super(Like, self).save(*args, **kwargs)
 
     def __str__(self):
@@ -75,8 +75,7 @@ class Comment(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.fqid:
-            prefix = "http://localhost:8000/api/authors/"
-            self.fqid = prefix + f"{self.author.serial}/commented/{self.serial}"
+            self.fqid = f"{self.author.fqid}/commented/{self.serial}"
         super(Comment, self).save(*args, **kwargs)
 
 # likes for comments

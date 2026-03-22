@@ -219,7 +219,7 @@ def deserialize_comment(comment_json, user):
 
     comment.author = author
 
-    src, errors = deserialize_comment_likes(comment_json.get("src"))
+    src, errors = deserialize_comment_likes(comment_json.get("src"), user)
 
     if errors:
         return [None, None, None, None], errors
@@ -307,7 +307,7 @@ def deserialize_comment_like(commentlike_json, user):
     comment_like.author = author
     return [comment_like, author], errors
 
-def deserialize_comment_likes(commentlikes_json):
+def deserialize_comment_likes(commentlikes_json, user):
     likes = []
 
     if commentlikes_json is None:

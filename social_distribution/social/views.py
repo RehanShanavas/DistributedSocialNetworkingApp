@@ -1,7 +1,9 @@
+from api.serializers import FollowSerializer
 from authors.models import Author
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from requests import request as httpRequest
 
 from .models import Follow
 
@@ -40,6 +42,26 @@ def approve_follow(request, follow_id):
         return redirect("home")
 
     follow.status = "ACCEPTED"
+
+    # FIXME: You don't want this hardcoded. This only works if you have a user
+    # with these credentials, and even then, this is terrible practice.
+    auth = ("social_distrib_inbox", "royalblue1")
+    if follow.actor.is_remote:
+        serialized_follow = FollowSerializer(follow)
+
+        if serialized_follow.is_valid():
+            response = httpRequest(
+                                   "POST",
+                                    follow.actor.fqid + "inbox",
+                                    json=serialized_follow.data,
+                                    auth=auth
+                                  )
+
+            response.raise_for_status()
+        else:
+            raise Exception("We were unable to send the accepted follow request.")
+
+
     follow.save()
 
     return redirect("follow_requests")

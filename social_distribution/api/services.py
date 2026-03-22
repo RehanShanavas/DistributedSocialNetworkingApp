@@ -22,9 +22,12 @@ from api.serializers import (AuthorSerializer, CommentLikeSerializer,
 # User stories need it to be a bit more fancy than this so that
 # you can determine the server we need auth for and respond accordingly
 def get_auth():
+    # Get the HTTP Basic Auth info (username, password) for a given
+    # webserver.
     return ("social_distrib_inbox", "royalblue1")
 
 def send_post_request(url, json):
+    # Send a post request to the given url containing the provided json.
     auth = get_auth()
 
     response = httpRequest(
@@ -37,6 +40,12 @@ def send_post_request(url, json):
     response.raise_for_status()
 
 def deserialize_json(obj, data_names, json):
+    # Pass data from a json file to an object obj
+    # obj - The object to fill with data
+    # data_names - A dictionary where the keys are the values we will set in
+    #              obj, while the values are a list of candidate keys to check
+    #              in the json
+    # json - The json to extract data from
     for data in data_names.keys():
         stored_value = False
 

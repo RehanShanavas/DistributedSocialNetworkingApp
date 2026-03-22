@@ -1,9 +1,9 @@
 from api.serializers import FollowSerializer
+from api.services import get_auth, send_post_request
 from authors.models import Author
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from requests import request as httpRequest
 
 from .models import Follow
 
@@ -27,7 +27,15 @@ def send_follow_request(request, author_serial):
     if not created:
         follow.status = "PENDING"
         follow.save()
-    
+
+        if follow.actor.is_remote:
+            serialized_follow = FollowSerializer(follow)
+
+            try:
+                send_post_request(follow.actor.fqid, serialized_follow.data)
+            except Exception:
+                print("Unable to send pending request remotely.")
+
     return redirect("home")
 
 @login_required
@@ -44,21 +52,11 @@ def approve_follow(request, follow_id):
     follow.status = "ACCEPTED"
     follow.save()
 
-    # FIXME: You don't want this hardcoded. This only works if you have a user
-    # with these credentials, and even then, this is terrible practice.
-    auth = ("social_distrib_inbox", "royalblue1")
     if follow.actor.is_remote:
         serialized_follow = FollowSerializer(follow)
 
-        response = httpRequest(
-                               "POST",
-                                "http://" + follow.actor.fqid + "inbox",
-                                json=serialized_follow.data,
-                                auth=auth
-                              )
-
         try:
-            response.raise_for_status()
+            send_post_request(follow.actor.fqid, serialized_follow.data)
         except Exception:
             follow.status = "PENDING"
             follow.save()
@@ -77,6 +75,15 @@ def reject_follow(request, follow_id):
 
     follow.status = "REJECTED"
     follow.save()
+
+    if follow.actor.is_remote:
+        serialized_follow = FollowSerializer(follow)
+
+        try:
+            send_post_request(follow.actor.fqid, serialized_follow.data)
+        except Exception:
+            follow.status = "PENDING"
+            follow.save()
 
     return redirect("follow_requests")
 

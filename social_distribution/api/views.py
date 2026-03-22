@@ -22,10 +22,13 @@ from api.serializers import (AuthorSerializer, CommentLikeSerializer,
                              CommentSerializer, CommentsSerializer,
                              EntrySerializer, FollowSerializer, LikeSerializer,
                              LikesSerializer)
-from api.services import (deserialize_comment, deserialize_entry,
-                          deserialize_follow, deserialize_like,
-                          get_paginated_info, make_comment_serializer,
-                          make_comments_serializer, make_entry_serializer,
+from api.services import (deserialize_author, deserialize_comment,
+                          deserialize_comment_likes, deserialize_comments,
+                          deserialize_entry, deserialize_follow,
+                          deserialize_general_like, deserialize_like,
+                          deserialize_likes, get_paginated_info,
+                          make_comment_serializer, make_comments_serializer,
+                          make_entry_serializer,
                           make_friends_entries_serializer,
                           make_likes_serializer, make_paginated_comment_likes,
                           make_paginated_comments,
@@ -718,32 +721,94 @@ class InboxAPI(APIView):
     permission_classes = [IsAuthenticated]
     queryset = User.objects.all()
 
-    def respond_to_post(self, error):
+    def error_response(self, error):
+        return Response(error, status=status.HTTP_400_BAD_REQUEST)
+
+    def post_entry(self, request, author):
+        author, error = deserialize_author(request.data.get("author"),
+                                           request.user)
         if error:
-            return Response(error, status=status.HTTP_400_BAD_REQUEST)
+            return self.error_response(error)
+        author.save()
+
+        entry, error = deserialize_entry(request.data)
+
+        if error:
+            return self.error_response(error)
+        entry.save()
+
+        comments, error = deserialize_comments(request.data.get("comments"))
+
+        if error:
+            return self.error_response(error)
+        for comment in comments:
+            comment.save()
+
+        likes, error = deserialize_likes(request.data.get("likes"))
+
+        if error:
+            return self.error_response(error)
+        for like in likes:
+            like.save()
+
+        for com in request.data.get("comments"):
+            comment_likes, error = deserialize_comment_likes(com.get("src")))
+
+            if error:
+                return self.error_response(error)
+
+            for comment_like in comment_likes:
+                comment_like.save()
 
         return Response(status=status.HTTP_200_OK)
 
-    def post_entry(self, request, author):
-        _, error = deserialize_entry(request.data, request.user)
-
-        return self.respond_to_post(error)
-
     def post_follow(self, request, author):
-        print(request.data)
-        _, error = deserialize_follow(request.data, request.user)
+        actor, err = deserialize_author(request.data.get("actor"), 
+                                        request.user)
+        if err:
+            return self.error_response(err)
+        actor.save()
 
-        return self.respond_to_post(error)
+        obj, err = deserialize_author(request.data.get("object"),
+                                      request.user)
+        if err:
+            return self.error_response(err)
+        obj.save()
+
+        follow, err = deserialize_follow(request.data)
+        if err:
+            return self.error_response(err)
+        follow.save()
+
+        return Response(status=status.HTTP_200_OK)
 
     def post_comment(self, request, author):
-        _, error = deserialize_comment(request.data, request.user)
+        author, err = deserialize_author(request.data.get("author"), 
+                                         request.user)
+        if err:
+            return self.error_response(err)
+        author.save()
 
-        return self.respond_to_post(error)
+        comment, err = deserialize_comment(request.data)
+        if err:
+            return self.error_response(err)
+        comment.save()
+
+        return Response(status=status.HTTP_200_OK)
 
     def post_like(self, request, author):
-        _, error = deserialize_like(request.data, request.user)
+        author, err = deserialize_author(request.data.get("author"))
 
-        return self.respond_to_post(error)
+        if err:
+            return self.error_response(err)
+        author.save()
+
+        like, err = deserialize_general_like(request.data)
+        if err:
+            return self.error_response(err)
+        like.save()
+
+        return Response(status=status.HTTP_200_OK)
 
     def post(self, request, author_serial):
         author = get_object_or_404(Author, serial=author_serial)

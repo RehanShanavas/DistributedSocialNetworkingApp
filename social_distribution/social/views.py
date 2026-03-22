@@ -49,7 +49,7 @@ def approve_follow(request, follow_id):
     if follow.actor.is_remote:
         serialized_follow = FollowSerializer(data = {
                                                      "actor": follow.actor,
-                                                     "object": follow.object,
+                                                     "object": follow.target,
                                                      "state": follow.status,
                                             })
 

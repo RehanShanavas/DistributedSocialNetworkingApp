@@ -311,7 +311,7 @@ def deserialize_comment_likes(commentlikes_json):
     likes = []
 
     if commentlikes_json is None:
-        return likes, True
+        return likes, ""
 
     for like in commentlikes_json:
         like_model, errors = deserialize_comment_like(like, user)
@@ -328,7 +328,7 @@ def deserialize_general_likes(general_likes_json, user):
 
     general_obj = general_likes_json.get("src")
     if general_obj is None:
-        return likes, True
+        return likes, ""
 
     for like in general_obj:
         errors = ""

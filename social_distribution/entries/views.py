@@ -206,7 +206,7 @@ def comment_like(request, serial):
 
             if like.comment.entry.author.is_remote:
                 like_serializer = CommentLikeSerializer(like)
-                send_post_request(like.entry.author.fqid + "inbox",
+                send_post_request(like.comment.entry.author.fqid + "inbox",
                                   like_serializer.data)
 
         return JsonResponse({"liked": liked, "count": comment.likes.count()})

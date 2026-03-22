@@ -1,21 +1,21 @@
+from authors.models import Author
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.forms.models import model_to_dict
+from entries.models import Comment, CommentLike, Entry, Like
+from entries.services import (get_friends_author_access,
+                              get_public_author_access,
+                              get_unlisted_author_access)
 from requests import request as httpRequest
 from rest_framework import status
 from rest_framework.response import Response
+from social.models import Follow
+from social.services import is_friend
 
 from api.serializers import (AuthorSerializer, CommentLikeSerializer,
                              CommentLikesSerializer, CommentSerializer,
                              CommentsSerializer, EntriesSerializer,
                              EntrySerializer, GeneralLikesSerializer,
                              LikeSerializer, LikesSerializer)
-from authors.models import Author
-from entries.models import Comment, CommentLike, Entry, Like
-from entries.services import (get_friends_author_access,
-                              get_public_author_access,
-                              get_unlisted_author_access)
-from social.models import Follow
-from social.services import is_friend
 
 
 # FIXME: These are a hardcoded username and password I use.
@@ -352,7 +352,7 @@ def deserialize_comment_likes(commentlikes_json):
 
 def deserialize_general_like(general_like_json):
     obj = general_like_json.get("object")
-    comment = obj.contains("commented")
+    comment = "commented" in obj
 
     # This should be a string with the object (comment / entry) fqid
     # We use this to determine if we should create a comment like or an

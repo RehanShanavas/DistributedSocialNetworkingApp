@@ -797,7 +797,8 @@ class InboxAPI(APIView):
         return Response(status=status.HTTP_200_OK)
 
     def post_like(self, request, author):
-        author, err = deserialize_author(request.data.get("author"))
+        author, err = deserialize_author(request.data.get("author"),
+                                         request.user)
 
         if err:
             return self.error_response(err)

@@ -33,8 +33,9 @@ class Entry(models.Model):
     github_event_id = models.CharField(max_length=100, blank=True, default='', db_index=True)
 
     def save(self, *args, **kwargs):
-        prefix = "http://localhost:8000/api/authors/"
-        self.fqid = prefix + f"{self.author.serial}/entries/{self.serial}"
+        if not self.fqid:
+            prefix = "http://localhost:8000/api/authors/"
+            self.fqid = prefix + f"{self.author.serial}/entries/{self.serial}"
         super(Entry, self).save(*args, **kwargs)
 
     def __str__(self):
@@ -52,8 +53,9 @@ class Like(models.Model):
         unique_together = ('entry', 'author')  # prevents duplicate likes
 
     def save(self, *args, **kwargs):
-        prefix = "http://localhost:8000/api/authors/"
-        self.fqid = prefix + f"{self.author.serial}/liked/{self.serial}"
+        if not self.fqid:
+            prefix = "http://localhost:8000/api/authors/"
+            self.fqid = prefix + f"{self.author.serial}/liked/{self.serial}"
         super(Like, self).save(*args, **kwargs)
 
     def __str__(self):
@@ -72,8 +74,9 @@ class Comment(models.Model):
         ordering = ['-published']  # newest first by default
 
     def save(self, *args, **kwargs):
-        prefix = "http://localhost:8000/api/authors/"
-        self.fqid = prefix + f"{self.author.serial}/commented/{self.serial}"
+        if not self.fqid:
+            prefix = "http://localhost:8000/api/authors/"
+            self.fqid = prefix + f"{self.author.serial}/commented/{self.serial}"
         super(Comment, self).save(*args, **kwargs)
 
 # likes for comments
@@ -90,7 +93,8 @@ class CommentLike(models.Model):
         unique_together = ('comment', 'author')
 
     def save(self, *args, **kwargs):
-        self.fqid = f"{self.author.fqid}/liked/{self.serial}"
+        if not self.fqid:
+            self.fqid = f"{self.author.fqid}/liked/{self.serial}"
         self.object = self.comment.fqid
         super(CommentLike, self).save(*args, **kwargs)
 

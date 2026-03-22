@@ -4,6 +4,20 @@ from . import views
 
 app_name = "api"
 
+# NOT IMPLEMENTED:
+# authors/<path:fqid>/
+#   GET: Retrieve profile
+# authors/author_serial/following/foreign_fqid (authenticate author):
+#   DELETE: Unfollow foreign author
+#   GET: Checks if they're following the foreign author
+#   POST: Generate a Follow Request and POST it to foreign author's inbox
+# authors/author_serial/followers/foreign_fqid (local author is being followed)
+#   PUT: Accept foreign author as a follower of author serial (404 if DNE)
+#   DELETE: Deny follow request (404 if DNE) (optionally revoke it too)
+#   GET: Check if foreign author follows this author
+# authors/author_serial/entries/entry_serial/comments/remote_comment_fqid
+#   GET: Get the comment
+
 urlpatterns = [
     path("authors/<uuid:author_serial>/liked",
          views.LikedByAuthorAPI.as_view(), name="get_entries_liked_by_author"),
@@ -48,5 +62,7 @@ urlpatterns = [
          name="get_entries_liked_by_author_by_fqid"),
     path("authors/<uuid:author_serial>/liked/<uuid:like_serial>", 
          views.LikeAPI.as_view(), name="get_like"),
-    path("liked/<path:fqid>", views.FQIDLikeAPI.as_view(), name="get_like_by_fqid")
+    path("liked/<path:fqid>", views.FQIDLikeAPI.as_view(), name="get_like_by_fqid"),
+    path("authors/<uuid:author_serial>/inbox",
+         views.InboxAPI.as_view(), name="inbox")
 ]

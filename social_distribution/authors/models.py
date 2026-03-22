@@ -5,10 +5,11 @@ from django.db import models
 
 
 class Author(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
 
     serial = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     admin_verified = models.BooleanField(default=False)
+    is_remote = models.BooleanField(default=False)
 
     display_name = models.CharField(max_length=200)
     github = models.URLField(blank=True)
@@ -21,6 +22,7 @@ class Author(models.Model):
         return self.display_name
 
     def save(self, *args, **kwargs):
-        prefix = f"http://localhost:8000/api/authors/"
-        self.fqid = prefix + str(self.serial)
+        if not self.fqid:
+            prefix = f"http://localhost:8000/api/authors/"
+            self.fqid = prefix + str(self.serial)
         super(Author, self).save(*args, **kwargs)

@@ -4,8 +4,8 @@ from django.contrib.auth.models import User
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from entries.models import Entry
-from social.services import is_friend
 from social.models import Follow
+from social.services import is_friend
 
 from .forms import SignUpForm
 from .models import Author
@@ -56,7 +56,7 @@ def public_profile_view(request, author_serial):
 
     if request.user.is_authenticated:
         try:
-            me = request.user.author
+            me = Author.objects.get(user=request.user)
             is_me = me == author
 
             follow = Follow.objects.filter(actor=me, target=author).first()
@@ -86,7 +86,7 @@ def my_profile_redirect(request):
     # If the user does not have an Author profile (e.g., admin),
     # redirect to home instead.
     try:
-        author = request.user.author
+        author = Author.objects.get(user=request.user)
     except Author.DoesNotExist:
         # Admin or user without an Author profile: redirect to admin or home
         return redirect("home")

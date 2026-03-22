@@ -1,9 +1,13 @@
-from authors.models import Author
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.http import HttpResponse, HttpResponseNotFound, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+
+from api.serializers import CommentLikeSerializer, LikeSerializer
+from api.services import (make_comment_serializer, make_entry_serializer,
+                          send_post_request)
+from authors.models import Author
 from social.models import Follow
 from social.services import is_friend
 
@@ -152,6 +156,12 @@ def entry_like(request, serial):
             liked = False
         else:
             liked = True
+
+            if like.entry.author.is_remote:
+                like_serializer = LikeSerializer(like)
+                send_post_request(like.entry.author.fqid + "inbox",
+                                  like_serializer.data)
+
         return JsonResponse({"liked": liked, "count": entry.likes.count()})
     raise PermissionDenied
 
@@ -168,6 +178,14 @@ def entry_comment(request, serial):
             comment.entry = entry
             comment.author = author
             comment.save()
+
+            if comment.entry.author.is_remote:
+                comment_serializer = make_comment_serializer(comment, 1, 5)
+
+                if comment_serializer.is_valid():
+                    send_post_request(comment.entry.author.fqid + "inbox",
+                                      comment_serializer.data)
+
     return redirect("entry_detail", serial=serial)
 
 #need to be logged in, so that I can like a comment
@@ -185,6 +203,12 @@ def comment_like(request, serial):
             liked = False
         else:
             liked = True
+
+            if like.comment.entry.author.is_remote:
+                like_serializer = CommentLikeSerializer(like)
+                send_post_request(like.entry.author.fqid + "inbox",
+                                  like_serializer.data)
+
         return JsonResponse({"liked": liked, "count": comment.likes.count()})
     raise PermissionDenied
 

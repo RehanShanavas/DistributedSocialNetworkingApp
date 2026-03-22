@@ -1,9 +1,10 @@
-from api.serializers import FollowSerializer
-from api.services import get_auth, send_post_request
-from authors.models import Author
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+
+from api.serializers import FollowSerializer
+from api.services import get_auth, send_post_request
+from authors.models import Author
 
 from .models import Follow
 
@@ -28,11 +29,11 @@ def send_follow_request(request, author_serial):
         follow.status = "PENDING"
         follow.save()
 
-        if follow.actor.is_remote:
+        if follow.target.is_remote:
             serialized_follow = FollowSerializer(follow)
 
             try:
-                send_post_request(follow.actor.fqid + "inbox",
+                send_post_request(follow.target.fqid + "inbox",
                                   serialized_follow.data)
             except Exception:
                 print("Unable to send pending request remotely.")
@@ -212,7 +213,18 @@ def toggle_follow(request, author_serial):
             follow.save()
             return JsonResponse({"status": "PENDING"})
     else:
-        Follow.objects.create(actor=actor, target=target, status="PENDING")
+        follow = Follow(actor=actor, target=target, status="PENDING")
+        follow.save()
+
+        if follow.target.is_remote:
+            serialized_follow = FollowSerializer(follow)
+
+            try:
+                send_post_request(follow.target.fqid + "inbox",
+                                  serialized_follow.data)
+            except Exception:
+                print("Unable to send pending request remotely.")
+
         return JsonResponse({"status": "PENDING"})
 
     return JsonResponse({"status": "NONE"})

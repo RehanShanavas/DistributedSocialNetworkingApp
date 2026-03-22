@@ -218,8 +218,6 @@ class FQIDEntryAPI(APIView):
 
     def get(self, request, fqid):
         # For simplicity, some devices register localhost as 127.0.0.1:8000
-        fqid = str(fqid).replace("127.0.0.1", "localhost")
-
         entry = get_object_or_404(Entry.objects.exclude(visibility="DELETED"),
                                   fqid=fqid)
 
@@ -365,7 +363,6 @@ class FQIDImageAPI(APIView):
                             content_type = entry.content_type)
 
     def get(self, request, fqid, format=None):
-        fqid = str(fqid.replace("127.0.0.1", "localhost"))
         entry = get_object_or_404(Entry.objects.exclude(visibility="DELETED"),
                                   fqid = fqid)
 
@@ -401,8 +398,6 @@ class FQIDCommentsAPI(APIView):
     queryset = User.objects.all()
 
     def get(self, request, fqid):
-        fqid = str(fqid).replace("127.0.0.1", "localhost:8000")
-
         entry = get_object_or_404(Entry.objects.exclude(visibility="DELETED"),
                                   fqid=fqid)
 
@@ -496,8 +491,6 @@ class FQIDAuthorCommentedAPI(APIView):
     queryset = User.objects.all()
 
     def get(self, request, fqid):
-        fqid = str(fqid).replace("127.0.0.1", "localhost")
-
         page_num, size, errors = get_paginated_info(request)
 
         if errors is not None:
@@ -517,8 +510,6 @@ class FQIDCommentedAPI(APIView):
     queryset = User.objects.all()
 
     def get(self, request, fqid):
-        fqid = str(fqid).replace("127.0.0.1", "localhost")
-
         comment = get_object_or_404(Comment, fqid=fqid)
 
         requester, perms = validate_requester_perms(request.user, 
@@ -565,8 +556,6 @@ class FQIDEntryLikesAPI(APIView):
     queryset = User.objects.all()
 
     def get(self, request, fqid):
-        fqid = str(fqid).replace("127.0.0.1", "localhost")
-
         page_num, size, errors = get_paginated_info(request)
 
         if errors is not None:
@@ -591,8 +580,6 @@ class CommentLikesAPI(APIView):
     queryset = User.objects.all()
 
     def get(self, request, author_serial, entry_serial, comment_fqid):
-        fqid = str(comment_fqid).replace("127.0.0.1", "localhost")
-
         page_num, size, errors = get_paginated_info(request)
 
         if errors is not None:
@@ -633,8 +620,6 @@ class FQIDLikedByAuthorAPI(APIView):
     queryset = User.objects.all()
 
     def get(self, request, fqid):
-        fqid = str(fqid).replace("127.0.0.1", "localhost")
-
         author = get_object_or_404(Author, fqid=fqid)
 
         general_serializer = make_paginated_general_likes(author)
@@ -680,8 +665,6 @@ class FQIDLikeAPI(APIView):
     queryset = User.objects.all()
 
     def get(self, request, fqid):
-        fqid = str(fqid).replace("127.0.0.1", "localhost")
-
         is_comment_like = False
         try:
             like = Like.objects.get(fqid=fqid)

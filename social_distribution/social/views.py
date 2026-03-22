@@ -32,7 +32,8 @@ def send_follow_request(request, author_serial):
             serialized_follow = FollowSerializer(follow)
 
             try:
-                send_post_request(follow.actor.fqid, serialized_follow.data)
+                send_post_request(follow.actor.fqid + "inbox",
+                                  serialized_follow.data)
             except Exception:
                 print("Unable to send pending request remotely.")
 
@@ -56,7 +57,8 @@ def approve_follow(request, follow_id):
         serialized_follow = FollowSerializer(follow)
 
         try:
-            send_post_request(follow.actor.fqid, serialized_follow.data)
+            send_post_request(follow.actor.fqid + "inbox",
+                              serialized_follow.data)
         except Exception:
             follow.status = "PENDING"
             follow.save()
@@ -80,7 +82,8 @@ def reject_follow(request, follow_id):
         serialized_follow = FollowSerializer(follow)
 
         try:
-            send_post_request(follow.actor.fqid, serialized_follow.data)
+            send_post_request(follow.actor.fqid + "inbox",
+                              serialized_follow.data)
         except Exception:
             follow.status = "PENDING"
             follow.save()

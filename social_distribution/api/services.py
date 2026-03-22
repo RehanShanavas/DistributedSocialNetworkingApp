@@ -249,7 +249,7 @@ def deserialize_comments(comments_json, user):
 
 def deserialize_follow(follow_json, user):
     data_names = {
-        "state": ["state"]
+        "status": ["state"]
     }
 
     follow, errors = deserialize_json(Follow(), data_names, follow_json)

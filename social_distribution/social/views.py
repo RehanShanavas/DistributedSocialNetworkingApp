@@ -47,7 +47,11 @@ def approve_follow(request, follow_id):
     # with these credentials, and even then, this is terrible practice.
     auth = ("social_distrib_inbox", "royalblue1")
     if follow.actor.is_remote:
-        serialized_follow = FollowSerializer(follow)
+        serialized_follow = FollowSerializer(data = {
+                                                     "actor": follow.actor,
+                                                     "object": follow.object,
+                                                     "state": follow.status,
+                                            })
 
         if serialized_follow.is_valid():
             response = httpRequest(

@@ -198,7 +198,7 @@ class FollowSerializer(serializers.ModelSerializer):
     # - target (followed author)
     type = serializers.CharField(default="follow", read_only=True)
     actor = AuthorSerializer(read_only=True)
-    object = AuthorSerializer(read_only=True)
+    object = AuthorSerializer(source="target", read_only=True)
     state = serializers.CharField(source="status")
 
     class Meta:

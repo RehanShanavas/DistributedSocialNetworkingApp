@@ -42,31 +42,26 @@ def approve_follow(request, follow_id):
         return redirect("home")
 
     follow.status = "ACCEPTED"
+    follow.save()
 
     # FIXME: You don't want this hardcoded. This only works if you have a user
     # with these credentials, and even then, this is terrible practice.
     auth = ("social_distrib_inbox", "royalblue1")
     if follow.actor.is_remote:
-        serialized_follow = FollowSerializer(data = {
-                                                     "actor": follow.actor,
-                                                     "object": follow.target,
-                                                     "state": follow.status,
-                                            })
+        serialized_follow = FollowSerializer(follow)
 
-        if serialized_follow.is_valid():
-            response = httpRequest(
-                                   "POST",
-                                    follow.actor.fqid + "inbox",
-                                    json=serialized_follow.data,
-                                    auth=auth
-                                  )
+        response = httpRequest(
+                               "POST",
+                                "http://" + follow.actor.fqid + "inbox",
+                                json=serialized_follow.data,
+                                auth=auth
+                              )
 
+        try:
             response.raise_for_status()
-        else:
-            raise Exception("We were unable to send the accepted follow request.")
-
-
-    follow.save()
+        except Exception:
+            follow.status = "PENDING"
+            follow.save()
 
     return redirect("follow_requests")
 

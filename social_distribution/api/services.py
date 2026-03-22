@@ -271,12 +271,16 @@ def deserialize_follow(follow_json, user):
 
     follow.target = target
 
-    if Follow.objects.filter(actor=follow.actor, 
+    if Follow.objects.filter(actor=follow.actor,
                              target=follow.target).exists():
 
-        print("This follow already existed")
-        return Follow.objects.get(actor=follow.actor, 
-                                  target=follow.target), ""
+        updated_follow = Follow.objects.get(actor=follow.actor,
+                                            target=follow.target)
+
+        updated_follow.status = follow.status
+        updated_follow.save()
+
+        return updated_follow, ""
 
     print("We saved the follow")
     follow.save()

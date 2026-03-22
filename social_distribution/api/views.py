@@ -718,22 +718,31 @@ class InboxAPI(APIView):
     permission_classes = [IsAuthenticated]
     queryset = User.objects.all()
 
-    def post_entry(self, request, author):
-        _, error = deserialize_entry(request.data, request.user)
-
+    def respond_to_post(self, error):
         if error:
             return Response(error, status=status.HTTP_400_BAD_REQUEST)
 
         return Response(status=status.HTTP_200_OK)
 
+    def post_entry(self, request, author):
+        _, error = deserialize_entry(request.data, request.user)
+
+        self.respond_to_post(error)
+
     def post_follow(self, request, author):
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
+        _, error = deserialize_follow(request.data, request.user)
+
+        self.respond_to_post(error)
 
     def post_comment(self, request, author):
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
+        _, error = deserialize_comment(request.data, request.user)
+
+        self.respond_to_post(error)
 
     def post_like(self, request, author):
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
+        _, error = deserialize_like(request.data, request.user)
+
+        self.respond_to_post(error)
 
     def post(self, request, author_serial):
         author = get_object_or_404(Author, serial=author_serial)

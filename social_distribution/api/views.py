@@ -1,11 +1,13 @@
 from base64 import b64decode
 
+from authors.models import Author
 from django.contrib.auth.models import User
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.db.models import QuerySet
 from django.db.utils import IntegrityError
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
+from entries.models import Comment, CommentLike, Entry, Like
 from rest_framework import status
 from rest_framework.authentication import (BasicAuthentication,
                                            SessionAuthentication)
@@ -13,6 +15,8 @@ from rest_framework.permissions import (AllowAny, IsAuthenticated,
                                         IsAuthenticatedOrReadOnly)
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from social.services import (get_follow_requests, get_followings, is_following,
+                             is_friend)
 
 from api.serializers import (AuthorSerializer, CommentLikeSerializer,
                              CommentSerializer, CommentsSerializer,
@@ -33,10 +37,6 @@ from api.services import (deserialize_author, deserialize_comment,
                           make_unlisted_entries_serializer,
                           paginated_author_comments, return_serializer,
                           validate_requester_perms)
-from authors.models import Author
-from entries.models import Comment, CommentLike, Entry, Like
-from social.services import (get_follow_requests, get_followings, is_following,
-                             is_friend)
 
 
 # Create your views here.
@@ -334,7 +334,8 @@ class ImageAPI(APIView):
             return Response(status=status.HTTP_404_NOT_FOUND)
 
         # Return the image binary so that it can be decoded at the endpoint into an image
-        return HttpResponse(b64decode(entry.content))
+        return HttpResponse(b64decode(entry.content), 
+                            content_type=entry.content_type)
 
     def get(self, request, author_serial, entry_serial, format=None):
         entry = get_object_or_404(Entry.objects.exclude(visibility="DELETED"),
@@ -360,7 +361,8 @@ class FQIDImageAPI(APIView):
             return Response(status=status.HTTP_404_NOT_FOUND)
 
         # Return the image binary so that it can be decoded at the endpoint into an image
-        return HttpResponse(b64decode(entry.content))
+        return HttpResponse(b64decode(entry.content), 
+                            content_type = entry.content_type)
 
     def get(self, request, fqid, format=None):
         fqid = str(fqid.replace("127.0.0.1", "localhost"))
@@ -716,7 +718,8 @@ class InboxAPI(APIView):
     # - follow
     # - comment
     # - like
-    # Currently returns 501 (Not Implemented).
+    # Returns 400 and an error message based on results of deserialization
+    # or 200 if the desrialization succeeded.
     authentication_classes = [BasicAuthentication]
     permission_classes = [IsAuthenticated]
     queryset = User.objects.all()

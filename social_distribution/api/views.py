@@ -752,7 +752,7 @@ class InboxAPI(APIView):
             like.save()
 
         for com in request.data.get("comments"):
-            comment_likes, error = deserialize_comment_likes(com.get("src")))
+            comment_likes, error = deserialize_comment_likes(com.get("src"))
 
             if error:
                 return self.error_response(error)

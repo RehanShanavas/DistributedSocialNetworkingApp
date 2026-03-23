@@ -5,62 +5,111 @@
 {% block content %}
 <h1>Search</h1>
 
-<!-- Local author search -->
 <form method="get">
     <input
         class="search-bar"
         type="text"
         name="q"
         value="{{ query }}"
-        placeholder="Search local users by name..."
+        placeholder="Search for people by name..."
         autofocus
     >
 </form>
 
-<div class="user-results">
-{% for u in users %}
-    <a href="{% url 'authors:public_profile' u.serial %}">
+{% if query %}
+
+    <!-- ============================================================
+         LOCAL RESULTS
+         ============================================================ -->
+    {% if users %}
+    <div class="search-section-label">On this node</div>
+    <div class="user-results">
+        {% for u in users %}
         <div class="user-frame">
+            <a href="{% url 'authors:public_profile' u.serial %}" class="user-frame-link">
+                <div class="user-frame-inner">
+                    <img class="user-avatar-small"
+                         src="{% if u.profile_image %}{{ u.profile_image }}{% else %}https://a0.pikist.com/pngimg/1140/162/user-profile-login-avatar-heroes-user-blue-icons-circle-symbol-logo.png{% endif %}"
+                         alt="avatar">
+                    <div>
+                        <div class="user-name">{{ u.display_name }}</div>
+                        <div class="user-node-label">local</div>
+                    </div>
+                </div>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- ============================================================
+         REMOTE RESULTS
+         ============================================================ -->
+    {% if remote_users %}
+    <div class="search-section-label" style="margin-top: 28px;">On other nodes</div>
+    <div class="user-results">
+        {% for u in remote_users %}
+        <div class="user-frame user-frame-remote">
             <div class="user-frame-inner">
                 <img class="user-avatar-small"
                      src="{% if u.profile_image %}{{ u.profile_image }}{% else %}https://a0.pikist.com/pngimg/1140/162/user-profile-login-avatar-heroes-user-blue-icons-circle-symbol-logo.png{% endif %}"
                      alt="avatar">
-                <div>
+                <div style="flex:1;">
                     <div class="user-name">{{ u.display_name }}</div>
-                    {% if u.is_remote %}
-                    <div class="user-node-badge">Remote</div>
-                    {% endif %}
+                    <div class="user-node-label remote-label">{{ u.fqid|slice:":40" }}…</div>
                 </div>
+                {% if user.is_authenticated %}
+                <button class="remote-follow-btn"
+                        data-fqid="{{ u.fqid }}"
+                        data-name="{{ u.display_name }}">
+                    Follow
+                </button>
+                {% endif %}
             </div>
         </div>
-    </a>
-{% empty %}
-    {% if query %}
-    <p class="empty-msg">No local users found for "{{ query }}".</p>
+        {% endfor %}
+    </div>
     {% endif %}
-{% endfor %}
-</div>
 
-<!-- Divider -->
-<div class="search-divider">
-    <span>or follow a remote author by URL</span>
-</div>
+    <!-- No results at all -->
+    {% if not users and not remote_users %}
+    <p class="empty-msg">No results for "{{ query }}".</p>
+    {% endif %}
 
-<!-- Remote author follow by URL -->
+    <!-- Remote node errors (only show in debug / staff) -->
+    {% if remote_errors and user.is_staff %}
+    <div style="margin-top:16px; font-size:0.78rem; color:#555;">
+        <strong>Remote search errors:</strong>
+        {% for e in remote_errors %}
+        <div>{{ e }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+{% endif %}
+
+<!-- ============================================================
+     FALLBACK: Follow by URL
+     Only shown when user is logged in and has typed a query
+     ============================================================ -->
 {% if user.is_authenticated %}
+<div class="search-divider">
+    <span>or follow someone by their exact API URL</span>
+</div>
+
 <div class="post-frame remote-follow-box">
-    <h2 style="margin-top:0; font-size:1.1rem; color: var(--accent);">Follow Remote Author</h2>
-    <p style="color:#aaa; font-size:0.88rem; margin-bottom:14px;">
-        Paste the full API URL of any author on another node.<br>
-        Example: <code style="background:#1a1a2e; padding:2px 6px; border-radius:4px;">https://othernode.com/api/authors/some-uuid/</code>
+    <h2 style="margin-top:0; font-size:1rem; color: var(--accent);">
+        Follow by URL
+    </h2>
+    <p style="color:#777; font-size:0.83rem; margin-bottom:12px;">
+        Use this if the person doesn't appear in search results above.
     </p>
 
     {% if follow_error %}
-    <div class="auth-error" style="margin-bottom:12px;">{{ follow_error }}</div>
+    <div class="auth-error" style="margin-bottom:10px;">{{ follow_error }}</div>
     {% endif %}
-
     {% if follow_success %}
-    <div style="color:#4ade80; margin-bottom:12px; font-size:0.9rem;">{{ follow_success }}</div>
+    <div style="color:#4ade80; margin-bottom:10px; font-size:0.88rem;">{{ follow_success }}</div>
     {% endif %}
 
     <form method="post" action="{% url 'follow_by_url' %}">
@@ -70,38 +119,62 @@
             type="url"
             name="author_url"
             placeholder="https://othernode.com/api/authors/uuid/"
-            style="margin-bottom: 10px;"
-            required
+            style="margin-bottom:8px;"
         >
         <button type="submit" class="btn-primary" style="width:100%;">
             Send Follow Request
         </button>
     </form>
 </div>
-{% else %}
-<div class="post-frame remote-follow-box" style="text-align:center; color:#888;">
-    <a href="{% url 'login' %}" style="color: var(--accent);">Log in</a> to follow remote authors.
-</div>
 {% endif %}
 
+<!-- ============================================================
+     AJAX follow handler for remote users
+     ============================================================ -->
+<script>
+document.querySelectorAll('.remote-follow-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+        const fqid = btn.dataset.fqid;
+        const name = btn.dataset.name;
+        btn.disabled = true;
+        btn.textContent = 'Sending...';
+
+        const formData = new FormData();
+        formData.append('author_url', fqid);
+        formData.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+
+        fetch('{% url "follow_by_url" %}', {
+            method: 'POST',
+            body: formData,
+        })
+        .then(resp => {
+            // follow_by_url redirects/renders — treat any non-error as success
+            btn.textContent = 'Requested ✓';
+            btn.style.color = '#4ade80';
+            btn.style.borderColor = '#4ade80';
+        })
+        .catch(() => {
+            btn.textContent = 'Failed';
+            btn.disabled = false;
+        });
+    });
+});
+</script>
+
 <style>
-.search-divider {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin: 28px 0 20px;
+.search-section-label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
     color: #555;
-    font-size: 0.85rem;
+    margin: 20px 0 10px;
 }
-.search-divider::before,
-.search-divider::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: #2a2a3e;
+.user-frame-link {
+    text-decoration: none;
+    display: block;
 }
-.remote-follow-box {
-    max-width: 600px;
+.user-frame-remote {
+    border-color: rgba(140, 120, 255, 0.2);
 }
 .user-frame-inner {
     display: flex;
@@ -109,30 +182,69 @@
     gap: 12px;
 }
 .user-avatar-small {
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
     object-fit: cover;
     border: 1px solid #2a2a3e;
+    flex-shrink: 0;
 }
 .user-name {
     font-weight: 500;
     color: #ddd;
+    font-size: 0.95rem;
 }
-.user-node-badge {
+.user-node-label {
     font-size: 0.72rem;
-    color: var(--accent);
-    background: rgba(140,120,255,0.12);
-    border: 1px solid rgba(140,120,255,0.3);
-    padding: 1px 6px;
-    border-radius: 10px;
-    display: inline-block;
+    color: #555;
     margin-top: 2px;
+}
+.remote-label {
+    color: var(--accent);
+    opacity: 0.7;
 }
 .empty-msg {
     color: #666;
     font-size: 0.9rem;
-    padding: 8px 0;
+    margin-top: 16px;
+}
+.search-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 32px 0 20px;
+    color: #444;
+    font-size: 0.82rem;
+}
+.search-divider::before,
+.search-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: #1e1e30;
+}
+.remote-follow-box {
+    max-width: 540px;
+}
+.remote-follow-btn {
+    background: none;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    border-radius: 20px;
+    padding: 4px 14px;
+    font-size: 0.8rem;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s, color 0.15s;
+    flex-shrink: 0;
+}
+.remote-follow-btn:hover {
+    background: var(--accent);
+    color: #000;
+}
+.remote-follow-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
 }
 </style>
 {% endblock %}

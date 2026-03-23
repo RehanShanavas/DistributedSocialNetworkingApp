@@ -3,51 +3,65 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from api.serializers import FollowSerializer
-from api.services import get_auth, send_post_request
+from api.services import send_post_request
 from authors.models import Author
 
 from .models import Follow
 
 
+# ---------------------------------------------------------------------------
+# Follow / unfollow
+# ---------------------------------------------------------------------------
+
 @login_required
 def send_follow_request(request, author_serial):
-    # Send a follow request from the logged-in user to another author.
-    # If a follow relationship already exists, reset it to PENDING.
+    """
+    Send a follow request from the logged-in user to another author.
 
+    - If no relationship exists, creates a new PENDING follow.
+    - If one already exists, resets it to PENDING.
+    - Always attempts to deliver the follow to a remote node if the target
+      author lives on one.
+    """
     actor = Author.objects.get(user=request.user)
     target = get_object_or_404(Author, serial=author_serial)
 
     if actor == target:
         return redirect("home")
 
-    follow, created =Follow.objects.get_or_create(
+    follow, created = Follow.objects.get_or_create(
         actor=actor,
         target=target,
-        defaults={"status": "PENDING"}
+        defaults={"status": "PENDING"},
     )
     if not created:
         follow.status = "PENDING"
         follow.save()
 
-        if follow.target.is_remote:
-            serialized_follow = FollowSerializer(follow)
-
-            try:
-                send_post_request(follow.target.fqid + "inbox",
-                                  serialized_follow.data)
-            except Exception:
-                print("Unable to send pending request remotely.")
+    # Always send remotely regardless of whether it was newly created.
+    if target.is_remote:
+        serialized_follow = FollowSerializer(follow)
+        try:
+            send_post_request(
+                target.fqid.rstrip("/") + "/inbox",
+                serialized_follow.data,
+            )
+        except Exception as exc:
+            print(f"send_follow_request: failed to deliver to remote inbox: {exc}")
 
     return redirect("home")
 
+
 @login_required
 def approve_follow(request, follow_id):
-    # Approve a pending follow request.
-    # Only the target (receiver) of the request can approve it.
-
+    """
+    Approve a pending follow request.
+    Only the target (receiver) of the request may approve it.
+    If the requesting author is remote, sends an acceptance notification to
+    their inbox so their node can update the follow state.
+    """
     follow = get_object_or_404(Follow, id=follow_id)
 
-    # only target can approve
     if follow.target.user != request.user:
         return redirect("home")
 
@@ -56,21 +70,26 @@ def approve_follow(request, follow_id):
 
     if follow.actor.is_remote:
         serialized_follow = FollowSerializer(follow)
-
         try:
-            send_post_request(follow.actor.fqid + "inbox",
-                              serialized_follow.data)
-        except Exception:
+            send_post_request(
+                follow.actor.fqid.rstrip("/") + "/inbox",
+                serialized_follow.data,
+            )
+        except Exception as exc:
+            # Roll back status so the admin can retry
             follow.status = "PENDING"
             follow.save()
+            print(f"approve_follow: failed to notify remote actor: {exc}")
 
     return redirect("follow_requests")
 
+
 @login_required
 def reject_follow(request, follow_id):
-    # Reject a pending follow request.
-    # Only the target (receiver) of the request can reject it.
-
+    """
+    Reject a pending follow request.
+    Only the target (receiver) of the request may reject it.
+    """
     follow = get_object_or_404(Follow, id=follow_id)
 
     if follow.target.user != request.user:
@@ -81,21 +100,25 @@ def reject_follow(request, follow_id):
 
     if follow.actor.is_remote:
         serialized_follow = FollowSerializer(follow)
-
         try:
-            send_post_request(follow.actor.fqid + "inbox",
-                              serialized_follow.data)
-        except Exception:
+            send_post_request(
+                follow.actor.fqid.rstrip("/") + "/inbox",
+                serialized_follow.data,
+            )
+        except Exception as exc:
             follow.status = "PENDING"
             follow.save()
+            print(f"reject_follow: failed to notify remote actor: {exc}")
 
     return redirect("follow_requests")
 
 
 @login_required
 def unfollow(request, author_serial):
-    # Remove an existing follow relationship between the logged-in user and the target author.
-
+    """
+    Remove an existing (or pending) follow relationship between the logged-in
+    user and the target author.
+    """
     actor = Author.objects.get(user=request.user)
     target = get_object_or_404(Author, serial=author_serial)
 
@@ -104,127 +127,111 @@ def unfollow(request, author_serial):
     return redirect("home")
 
 
-
-@login_required
-def follow_requests_view(request):
-    # Display all pending follow requests for the logged-in author.
-
-    me = Author.objects.get(user=request.user)
-
-    requests = Follow.objects.filter(
-        target=me,
-        status="PENDING"
-    ).select_related("actor")
-
-    return render(
-        request,
-        "social/follow_requests.html",
-        {"requests": requests}
-    )
-    
-@login_required
-def followers_view(request):
-    # Display all authors who are following the logged-in author (accepted requests only).
-
-    me = Author.objects.get(user=request.user)
-
-    followers = Follow.objects.filter(
-        target=me,
-        status="ACCEPTED"
-    ).select_related("actor")
-
-    return render(
-        request,
-        "social/followers.html",
-        {"followers": followers}
-    )
-
-@login_required
-def following_view(request):
-    # Display all authors the logged-in author is currently following (accepted only).
-
-    me = Author.objects.get(user=request.user)
-
-    following = Follow.objects.filter(
-        actor=me,
-        status="ACCEPTED"
-    ).select_related("target")
-
-    return render(
-        request,
-        "social/following.html",
-        {"following": following}
-    )
-    
 @login_required
 def cancel_request(request, author_serial):
-    # Cancel a previously sent follow request that is still pending.
-
+    """
+    Cancel a PENDING follow request that the logged-in user sent.
+    """
     actor = Author.objects.get(user=request.user)
     target = get_object_or_404(Author, serial=author_serial)
 
-    Follow.objects.filter(
-        actor=actor,
-        target=target,
-        status="PENDING"
-    ).delete()
+    Follow.objects.filter(actor=actor, target=target, status="PENDING").delete()
 
     return redirect("authors:public_profile", author_serial=author_serial)
 
-@login_required
-def friends_view(request):
-    # Display all mutual followers (friends) of the logged-in author.
 
-    me = Author.objects.get(user=request.user)
-
-    following_me_ids = Follow.objects.filter(
-        target=me, status="ACCEPTED"
-    ).values_list('actor', flat=True)
-
-    friends = Follow.objects.filter(
-        actor=me,
-        status="ACCEPTED",
-        target__in=following_me_ids
-    ).select_related("target")
-
-    return render(request, "social/friends.html", {"friends": friends})
-
+# ---------------------------------------------------------------------------
+# Toggle (AJAX-friendly)
+# ---------------------------------------------------------------------------
 
 @login_required
 def toggle_follow(request, author_serial):
-    # Toggle follow status between the logged-in user and the target author.
-    # If already following or pending, remove the relationship.
-    # If no relationship exists, create a new PENDING follow request.
+    """
+    Toggle follow status between the logged-in user and the target author.
 
+    - ACCEPTED / PENDING → delete the follow (unfollow / cancel)
+    - REJECTED / no relationship → create a new PENDING follow request
+
+    Returns JSON so the frontend can update the button without a page reload.
+    """
     actor = Author.objects.get(user=request.user)
     target = get_object_or_404(Author, serial=author_serial)
 
     follow = Follow.objects.filter(actor=actor, target=target).first()
 
     if follow:
-        if follow.status == "ACCEPTED":
-            follow.delete()
-            return JsonResponse({"status": "NONE"})
-        elif follow.status == "PENDING":
+        if follow.status in ("ACCEPTED", "PENDING"):
             follow.delete()
             return JsonResponse({"status": "NONE"})
         elif follow.status == "REJECTED":
             follow.status = "PENDING"
             follow.save()
+            _try_send_follow_remote(follow, target)
             return JsonResponse({"status": "PENDING"})
     else:
-        follow = Follow(actor=actor, target=target, status="PENDING")
-        follow.save()
-
-        if follow.target.is_remote:
-            serialized_follow = FollowSerializer(follow)
-
-            try:
-                send_post_request(follow.target.fqid + "inbox",
-                                  serialized_follow.data)
-            except Exception:
-                print("Unable to send pending request remotely.")
-
+        follow = Follow.objects.create(actor=actor, target=target, status="PENDING")
+        _try_send_follow_remote(follow, target)
         return JsonResponse({"status": "PENDING"})
 
     return JsonResponse({"status": "NONE"})
+
+
+def _try_send_follow_remote(follow: Follow, target: Author) -> None:
+    """Send a follow object to the target's remote inbox (best-effort)."""
+    if not target.is_remote:
+        return
+    serialized = FollowSerializer(follow)
+    try:
+        send_post_request(
+            target.fqid.rstrip("/") + "/inbox",
+            serialized.data,
+        )
+    except Exception as exc:
+        print(f"_try_send_follow_remote: failed for {target.fqid}: {exc}")
+
+
+# ---------------------------------------------------------------------------
+# List / management views
+# ---------------------------------------------------------------------------
+
+@login_required
+def follow_requests_view(request):
+    """Display all PENDING follow requests for the logged-in author."""
+    me = Author.objects.get(user=request.user)
+    pending = Follow.objects.filter(
+        target=me, status="PENDING"
+    ).select_related("actor")
+    return render(request, "social/follow_requests.html", {"requests": pending})
+
+
+@login_required
+def followers_view(request):
+    """Display all authors who are following the logged-in author (ACCEPTED only)."""
+    me = Author.objects.get(user=request.user)
+    followers = Follow.objects.filter(
+        target=me, status="ACCEPTED"
+    ).select_related("actor")
+    return render(request, "social/followers.html", {"followers": followers})
+
+
+@login_required
+def following_view(request):
+    """Display all authors the logged-in author is following (ACCEPTED only)."""
+    me = Author.objects.get(user=request.user)
+    following = Follow.objects.filter(
+        actor=me, status="ACCEPTED"
+    ).select_related("target")
+    return render(request, "social/following.html", {"following": following})
+
+
+@login_required
+def friends_view(request):
+    """Display all mutual followers (friends) of the logged-in author."""
+    me = Author.objects.get(user=request.user)
+    following_me_ids = Follow.objects.filter(
+        target=me, status="ACCEPTED"
+    ).values_list("actor", flat=True)
+    friends = Follow.objects.filter(
+        actor=me, status="ACCEPTED", target__in=following_me_ids
+    ).select_related("target")
+    return render(request, "social/friends.html", {"friends": friends})

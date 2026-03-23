@@ -1,3 +1,4 @@
-def create_author_fqid(request, author):
-    prefix = "http://" + str(request.get_host())
-    return prefix + f"/api/authors/{author.serial}/"
+def create_author_fqid(request, author) -> str:
+    scheme = "https" if request.is_secure() else "http"
+    host = request.get_host()
+    return f"{scheme}://{host}/api/authors/{author.serial}/"

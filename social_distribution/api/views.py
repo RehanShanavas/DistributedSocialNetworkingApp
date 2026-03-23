@@ -997,6 +997,10 @@ class InboxAPI(APIView):
         # Validate incoming request is from a trusted remote node OR a local
         # authenticated session (e.g. the frontend during testing).
         from api.services import authenticate_remote_node
+
+        print("HTTP_AUTHORIZATION:", request.META.get("HTTP_AUTHORIZATION", "MISSING"))
+        print("ALL AUTH KEYS:", {k: v for k, v in request.META.items() if 'AUTH' in k.upper() or 'FORWARD' in k.upper()})
+
         if not request.user.is_authenticated and not authenticate_remote_node(request):
             return Response(
                 {"detail": "Invalid username/password."},

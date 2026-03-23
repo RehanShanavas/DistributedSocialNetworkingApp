@@ -38,10 +38,11 @@ from .serializers import (
 def get_auth_for_url(url: str) -> HTTPBasicAuth | None:
     nodes = RemoteNode.objects.filter(is_enabled=True)
     print(f"[get_auth_for_url] Looking for auth for URL: {url}")
-    print(f"[get_auth_for_url] Enabled nodes: {[(n.url, n.username) for n in nodes]}")
+
+    url = url.rstrip("/")
     for node in nodes:
-        node_url = node.url if node.url.endswith("/") else node.url + "/"
-        if url.startswith(node_url) or url.startswith(node.url):
+        node_url = node.url.rstrip("/")
+        if url.startswith(node_url):
             print(f"[get_auth_for_url] Matched node {node.url} -> username={node.username}")
             return HTTPBasicAuth(node.username, node.password)
     print(f"[get_auth_for_url] No matching node found — sending with NO auth")

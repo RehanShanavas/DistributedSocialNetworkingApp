@@ -259,6 +259,7 @@ def follow_by_url(request):
         return redirect("search")
 
     raw_url = request.POST.get("author_url", "").strip()
+    print(raw_url)
     if not raw_url:
         return redirect("search")
 

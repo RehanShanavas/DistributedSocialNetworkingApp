@@ -15,6 +15,7 @@ from .forms import AuthorEditForm, SignUpForm
 from .models import Author
 from .services import create_author_fqid
 
+from urllib.parse import urlparse
 
 def signup_view(request):
     if request.method == "POST":
@@ -166,13 +167,23 @@ def search_view(request):
                     continue
 
                 for a in authors_json:
-                    fqid = a.get("id") or a.get("fqid") or ""
-                    if not fqid:
+                    raw_fqid = a.get("id") or a.get("fqid") or ""
+                    if not raw_fqid:
                         continue
-                    fqid = fqid.rstrip("/") + "/"
+
+                    parsed = urlparse(raw_fqid)
+
+                    # Extract author UUID safely
+                    parts = raw_fqid.rstrip("/").split("/")
+                    author_id = parts[-1] if parts[-1] else parts[-2]
+
+                    # FIX: handle broken localhost fqids
+                    if parsed.hostname in ("localhost", "127.0.0.1"):
+                        fqid = f"{node_url}/api/authors/{author_id}/"
+                    else:
+                        fqid = raw_fqid.rstrip("/") + "/"
 
                     # Skip if this author belongs to our own node
-                    # (catches localhost fqids and our real Heroku fqids)
                     if any(h in fqid for h in own_hosts):
                         continue
 

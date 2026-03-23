@@ -283,6 +283,7 @@ def follow_by_url(request):
     import requests as _requests
     data = None
     for use_auth in (False, True):
+        print(author_url,use_auth)
         try:
             if use_auth:
                 resp = send_get_request(author_url)

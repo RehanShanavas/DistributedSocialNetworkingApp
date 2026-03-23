@@ -82,6 +82,7 @@ def authenticate_remote_node(request) -> bool:
     Returns False otherwise (should result in 401).
     """
     auth_header = request.META.get("HTTP_AUTHORIZATION", "")
+    print(f"[authenticate_remote_node] header={auth_header!r}")
     if not auth_header.startswith("Basic "):
         return False
     try:

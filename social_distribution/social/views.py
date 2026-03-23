@@ -275,13 +275,31 @@ def follow_by_url(request):
             "users": [],
         })
 
-    # Fetch the remote author profile
-    try:
-        resp = send_get_request(author_url)
-        data = resp.json()
-    except Exception as exc:
+    # Fetch the remote author profile.
+    # Try unauthenticated first (public endpoint on most nodes).
+    # Fall back to node-to-node Basic Auth if that fails (some nodes require it).
+    import requests as _requests
+    data = None
+    for use_auth in (False, True):
+        try:
+            if use_auth:
+                resp = send_get_request(author_url)
+            else:
+                resp = _requests.get(author_url, timeout=10)
+            if resp.status_code == 200:
+                data = resp.json()
+                break
+        except Exception:
+            continue
+
+    if data is None:
         return render(request, "main/search.html", {
-            "follow_error": f"Could not reach that node: {exc}",
+            "follow_error": (
+                "Could not fetch that author profile. "
+                "Check the URL is correct and the node is reachable. "
+                "If the node requires auth, make sure you have added it "
+                "as an outgoing node in /nodes/ with correct credentials."
+            ),
             "query": "",
             "users": [],
         })

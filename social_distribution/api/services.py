@@ -36,24 +36,24 @@ from .serializers import (
 # ---------------------------------------------------------------------------
 
 def get_auth_for_url(url: str) -> HTTPBasicAuth | None:
-    """
-    Return HTTPBasicAuth for the first enabled RemoteNode whose base URL is a
-    prefix of `url`.  Returns None if no matching node is found (e.g. local).
-    """
-    for node in RemoteNode.objects.filter(is_enabled=True):
+    nodes = RemoteNode.objects.filter(is_enabled=True)
+    print(f"[get_auth_for_url] Looking for auth for URL: {url}")
+    print(f"[get_auth_for_url] Enabled nodes: {[(n.url, n.username) for n in nodes]}")
+    for node in nodes:
         node_url = node.url if node.url.endswith("/") else node.url + "/"
         if url.startswith(node_url) or url.startswith(node.url):
+            print(f"[get_auth_for_url] Matched node {node.url} -> username={node.username}")
             return HTTPBasicAuth(node.username, node.password)
+    print(f"[get_auth_for_url] No matching node found — sending with NO auth")
     return None
 
 
+
 def send_post_request(url: str, data: dict) -> requests.Response:
-    """
-    POST JSON data to a remote inbox URL using node-to-node Basic Auth.
-    Raises requests.HTTPError on non-2xx responses.
-    """
     auth = get_auth_for_url(url)
+    print(f"[send_post_request] POST {url} | auth={'None' if auth is None else auth.username}")
     resp = requests.post(url, json=data, auth=auth, timeout=10)
+    print(f"[send_post_request] Response: {resp.status_code}")
     resp.raise_for_status()
     return resp
 

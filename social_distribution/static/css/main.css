@@ -1,7 +1,7 @@
 :root {
     /* Logo */
-    --color-accent:        #ff105c;
-    --color-accent-hover:  #e6004d;
+    --color-accent:        #305CDE;
+    --color-accent-hover:  #2449b9;
     --color-accent-dim:    rgba(255, 16, 92, 0.08);
     --color-accent-glow:   rgba(255, 16, 92, 0.18);
 
@@ -19,7 +19,7 @@
     --color-text:          #eeecf4;
     --color-text-muted:    #a09fb0;
     --color-text-faint:    #5c5b6a;
-    --color-heading-1:     #ff105c;
+    --color-heading-1:     #305CDE;
     --color-heading-2:     #d0d1dc;
     --color-heading-3:     #9db3e1;
 
@@ -711,7 +711,7 @@ button:active {
 
 @keyframes glowPulse {
     0%, 100% { text-shadow: 0 0 12px var(--color-accent-glow); }
-    50%       { text-shadow: 0 0 28px rgba(255, 16, 92, 0.45), 0 0 60px rgba(255, 16, 92, 0.15); }
+    50%       { text-shadow: 0 0 28px rgba(16, 100, 255, 0.45), 0 0 60px rgba(16, 187, 255, 0.15); }
 }
 
 .auth-subtitle {
@@ -799,7 +799,7 @@ button:active {
     background: linear-gradient(
         120deg,
         transparent 0%,
-        rgba(255,255,255,0.18) 50%,
+        rgba(255, 255, 255, 0.18) 50%,
         transparent 100%
     );
     transition: left var(--dur-slow) ease;
@@ -828,7 +828,7 @@ button:active {
     font-weight: 600;
     transition: color var(--dur-fast) ease;
 }
-.auth-switch a:hover { color: #ff6a96; text-decoration: underline; }
+.auth-switch a:hover { color: #6a9eff; text-decoration: underline; }
 
 #bg-canvas {
     position: fixed;

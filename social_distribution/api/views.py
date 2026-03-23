@@ -894,15 +894,12 @@ class FQIDLikeAPI(APIView):
 
 class InboxAPI(APIView):
     # Inbox endpoint for receiving federated objects.
-    # POST: Dispatch incoming object based on type:
-    # - entry
-    # - follow
-    # - comment
-    # - like
-    # Returns 400 and an error message based on results of deserialization
-    # or 200 if the desrialization succeeded.
-    authentication_classes = [BasicAuthentication]
-    permission_classes = [IsAuthenticated]
+    # Auth: authentication_classes and permission_classes are intentionally
+    # empty — DRF BasicAuthentication checks credentials against Django users,
+    # but remote nodes use InboxCredential records (not Django users).
+    # We call authenticate_remote_node() manually inside post() instead.
+    authentication_classes = []
+    permission_classes = []
     queryset = User.objects.all()
 
     def error_response(self, error):
@@ -997,6 +994,15 @@ class InboxAPI(APIView):
         return Response(status=status.HTTP_200_OK)
 
     def post(self, request, author_serial):
+        # Validate incoming request is from a trusted remote node OR a local
+        # authenticated session (e.g. the frontend during testing).
+        from api.services import authenticate_remote_node
+        if not request.user.is_authenticated and not authenticate_remote_node(request):
+            return Response(
+                {"detail": "Invalid username/password."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
         author = get_object_or_404(Author, serial=author_serial)
 
         if "type" not in request.data:

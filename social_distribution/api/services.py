@@ -28,6 +28,7 @@ def get_auth():
 
 def send_post_request(url, json):
     # Send a post request to the given url containing the provided json.
+    # This is mainly used for sending JSON objects to an Inbox API.
     auth = get_auth()
 
     response = httpRequest(
@@ -66,6 +67,10 @@ def deserialize_json(obj, data_names, json):
     return obj, ""
 
 def get_fqid_from_json(json):
+    # Returns an fqid field from a given JSON object (or None if DNE)
+    # Useful for getting the fqid of an object that should already
+    # be stored in a database, and you don't want to deserialize an
+    # entire object.
     fqid_names = ["id", "fqid"]
 
     fqid = None
@@ -82,7 +87,10 @@ def get_fqid_from_json(json):
     return fqid
 
 def deserialize_author(author_json, user):
-    # Github, profileImage, description, displayName
+    # Convert a remote author JSON API Object into an Author Model
+
+    # data_names' values should be updated to account for how other nodes
+    # define their JSON API objects.
     data_names = {
         "fqid": ["id", "fqid"],
         "github": ["github"],
@@ -107,7 +115,13 @@ def deserialize_author(author_json, user):
     return author, errors
 
 def deserialize_entry(entry_json):
-    # Requires the assumption that the author was initialized before this
+    # Convert a JSON API entry into an Entry Model
+    # Does not account for any likes or comments stored inside the entry
+    #     - To fix this, use the other deserialize calls accordingly
+    # NOTE: Requires the assumption that the author was initialized before this
+
+    # data_names' values should be updated to account for how other nodes
+    # define their JSON API objects.
     data_names = {
         "fqid": ["id", "fqid"],
         "title": ["title"],
@@ -473,6 +487,7 @@ def make_author_comments_serializer(author):
     # made by a specific author.
     # Includes metadata and a constructed API endpoint ID.
     comments = Comment.objects.filter(author=author).order_by("-published")
+    comments = comments.exclude(entry__visibility="DELETED")
     comments_size = min(comments.count(), 5)
 
     url_id = "http://localhost:8000/api/authors" + author.fqid + "/commented"
@@ -490,6 +505,8 @@ def make_paginated_likes(entry, page_num, size):
     # Create a paginated LikesSerializer for an entry.
     # Returns None if the requested page is invalid.
     likes = Like.objects.filter(entry=entry).order_by("-published")
+    likes = likes.exclude(entry__visibility="DELETED")
+
     paginator = Paginator(likes, size)
 
     try:
@@ -504,7 +521,7 @@ def make_paginated_likes(entry, page_num, size):
         "web": entry.fqid.replace("api/", ""),
         "id": entry.fqid + "/likes",
         "page_number": page_num,
-        "size": size,
+        "size": min(likes.count(), size),
         "count": likes.count(),
     }
 
@@ -513,11 +530,13 @@ def make_paginated_likes(entry, page_num, size):
     return output
 
 def make_paginated_comment_likes(comment, page=1, num_likes=5):
-    comment_likes = CommentLike.objects.filter(
-                                               object=comment.fqid
-                                              ).order_by("-published")
+    comm_likes = CommentLike.objects.filter(
+                                            object=comment.fqid
+                                           ).order_by("-published")
+    comm_likes = comm_likes.exclude(comment__entry__visibility="DELETED")
 
-    like_paginator = Paginator(comment_likes, num_likes)
+
+    like_paginator = Paginator(comm_likes, num_likes)
 
     try:
         comment_like_info = like_paginator.get_page(page)
@@ -531,22 +550,24 @@ def make_paginated_comment_likes(comment, page=1, num_likes=5):
         "id": comment.fqid + "/likes",
         "web": comment.fqid.replace("api/", "") + "/likes",
         "page_number": page,
-        "size": num_likes,
-        "count": comment_likes.count()
+        "size": min(num_likes, comm_likes.count()),
+        "count": comm_likes.count()
     }
 
     return CommentLikesSerializer(data=data)
 
 def make_paginated_general_likes(author, page_num=1, size=5):
-    comment_likes = CommentLike.objects.filter(
+    comm_like = CommentLike.objects.filter(
                                                author=author
                                               ).order_by("-published")
+    comm_like = comm_like.exclude(comment__entry__visibility="DELETED")
 
     likes = Like.objects.filter(
                                 author=author
                                ).order_by("-published")
+    likes = likes.exclude(entry__visibility="DELETED")
 
-    comment_like_paginator = Paginator(comment_likes, size)
+    comment_like_paginator = Paginator(comm_like, size)
     like_paginator = Paginator(likes, size)
 
     try:
@@ -599,19 +620,20 @@ def make_paginated_general_likes(author, page_num=1, size=5):
         "id": author.fqid + "/liked",
         "web": "NA", # Not really a centralized place for this
         "page_number": page_num,
-        "size": size,
-        "count": comment_likes.count() + likes.count()
+        "size": min(comm_like.count() + likes.count(), size),
+        "count": comm_like.count() + likes.count()
     }
 
     return GeneralLikesSerializer(data=data)
 
 
 def make_comment_serializer(comment, likes_page_num=1, num_likes=5):
-    comment_likes = CommentLike.objects.filter(
-                                               object=comment.fqid
-                                              ).order_by("-published")
+    comm_like = CommentLike.objects.filter(
+                                           object=comment.fqid
+                                          ).order_by("-published")
+    comm_like = comm_like.exclude(comment__entry__visibility="DELETED")
 
-    like_paginator = Paginator(comment_likes, num_likes)
+    like_paginator = Paginator(comm_like, num_likes)
 
     try:
         comment_like_info = like_paginator.get_page(likes_page_num)
@@ -636,6 +658,8 @@ def make_paginated_comments(entry, page_num, size):
     # Create a paginated CommentsSerializer for an entry.
     # Returns None if the requested page is invalid.
     comments = Comment.objects.filter(entry=entry).order_by("-published")
+    comments = comments.exclude(entry__visibility="DELETED")
+
     paginator = Paginator(comments, size)
 
     try:
@@ -657,17 +681,22 @@ def make_paginated_comments(entry, page_num, size):
         "web": entry.fqid.replace("api/", ""),
         "id": entry.fqid + "/comments",
         "page_number": page_num,
-        "size": size,
+        "size": min(size, comments.count()),
         "count": comments.count(),
     }
 
     return CommentsSerializer(data=data)
 
-def paginated_author_comments(author, page_num, size):
+def paginated_author_comments(author, page_num, size, is_remote=False):
     # Create a paginated CommentsSerializer for comments
     # made by a specific author.
     # Returns None if the requested page is invalid.
     comments = Comment.objects.filter(author=author).order_by("-published")
+    comments = comments.exclude(entry__visibility="DELETED")
+
+    if is_remote:
+        comments = comments.exclude(entry__visibility="FRIENDS")
+
     paginator = Paginator(comments, size)
 
     try:

@@ -15,6 +15,7 @@ from rest_framework.permissions import (AllowAny, IsAuthenticated,
                                         IsAuthenticatedOrReadOnly)
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from social.models import Follow
 from social.services import (get_follow_requests, get_followings, is_following,
                              is_friend)
 
@@ -36,7 +37,7 @@ from api.services import (deserialize_author, deserialize_comment,
                           make_public_entries_serializer,
                           make_unlisted_entries_serializer,
                           paginated_author_comments, return_serializer,
-                          validate_requester_perms)
+                          send_post_request, validate_requester_perms)
 
 
 # Create your views here.
@@ -79,6 +80,21 @@ class SingleAuthorLocalAPI(APIView):
 
         return Response(status=status.HTTP_200_OK)
 
+class FQIDSingleAuthorAPI(APIView):
+    # NEW FOR REMOTE USERS:
+    # Retrieve an author from the backend using its FQID
+    # Requires HTTP Basic Auth
+    # Returns a Serialized Author object
+    authentication_classes = [BasicAuthentication]
+    permission_classes = [IsAuthenticated]
+    queryset = User.objects.all()
+
+    def get(self, request, fqid):
+        author = get_object_or_404(Author, fqid=fqid)
+
+        author_data = AuthorSerializer(author)
+
+        return Response(author_data.data, status=status.HTTP_200_OK)
 
 class AuthorsAPI(APIView):
     # Paginated list of all authors.
@@ -125,6 +141,158 @@ class FollowingAPI(APIView):
         following_authors = AuthorSerializer(following, many=True)
 
         return Response(following_authors.data, status=status.HTTP_200_OK)
+
+class FollowingRemoteAPI(APIView):
+    # NEW:
+    # Requires HTTP Basic Auth (and checks which user is making a request
+    # in the case of DELETE and PUT)
+    #
+    # GET: Return 200 if author_serial is following foreign_fqid, else 404
+    #
+    # DELETE: Return 200 when author_serial unfollows foreign_fqid
+    #     - Requires author_serial to be the one making the request, else 403
+    #     - Returns 404 if either author cannot be found locally,
+    #       or follow DNE
+    # 
+    # PUT: Return 200 and send a follow request to foreign_fqid from
+    #      author_serial
+    #    - If the follow target is on a remote node, sends a POST
+    #      request to http://service_name/api/authors/foreign_serial/inbox
+    #      with a Follow JSON object
+    #        - Returns 500 if this request cannot be completed correctly
+    #        - Authomatically assumes author_serial now follows foreign_fqid,
+    #          as per project specifications
+    #    - Returns 404 if either author cannot be found locally
+    authentication_classes = [BasicAuthentication]
+    permission_classes = [IsAuthenticated]
+    queryset = User.objects.all()
+
+    def get(self, request, author_serial, foreign_fqid):
+        author = get_object_or_404(Author, serial=author_serial)
+        foreign = get_object_or_404(Author, fqid=foreign_fqid)
+
+        if is_following(author, foreign):
+            return Response(status=status.HTTP_200_OK)
+
+        return Response("Follow DNE", status=status.HTTP_404_NOT_FOUND)
+
+    def delete(self, request, author_serial, foreign_fqid):
+        author = get_object_or_404(Author, serial=author_serial)
+        foreign = get_object_or_404(Author, fqid=foreign_fqid)
+
+        if author.user != request.user:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        follow = get_object_or_404(Follow, actor=author, target=foreign)
+
+        follow.delete()
+
+        return Response(status=status.HTTP_200_OK)
+
+    def put(self, request, author_serial, foreign_fqid):
+        author = get_object_or_404(Author, serial=author_serial)
+        foreign = get_object_or_404(Author, fqid=foreign_fqid)
+
+        if author.user != request.user:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        follow = Follow(actor=author, target=foreign, status="PENDING")
+        follow.save()
+
+        if foreign.is_remote:
+            serialized_follow = FollowSerializer(follow)
+
+            try:
+                send_post_request(foreign.fqid + "inbox", 
+                                  serialized_follow.data)
+            except Exception as e:
+                state = status.HTTP_500_INTERNAL_SERVER_ERROR
+                return Response(str(e), status=state)
+
+            # Spec says to asusme a follow is accepted after remote POST
+            follow.status = "ACCEPTED"
+            follow.save()
+
+        return Response(status=status.HTTP_200_OK)
+
+class FollowersAPI(APIView):
+    # NEW:
+    #
+    # Requires Http Basic Auth (and checks if the user making the request
+    # has serial author_serial when making a PUT request).
+    #
+    # PUT: Return 200 if accepting foreign_fqid's follow request
+    #     - Returns 404 if either author in the follow DNE, or if
+    #       the follow DNE.
+    #     - Returns 403 if someone who's not the author is trying to accept
+    #
+    # DELETE: Return 200 if rejecting a follow request, or deleting it
+    #     - Returns 404 if either author in the follow DNE, or if
+    #       the follow DNE.
+    #     - Returns 403 if someone who's not the author is trying this
+    #     - If the request is being REJECTED, and the author is on a remote
+    #       node, a POST request is sent to their inbox to update the follow
+    #       status remotely.
+    #           - Returns 500 with an Exception if this fails
+    #
+    # GET: Return 200 if foreign_fqid is following author_serial, else 404
+    authentication_classes = [BasicAuthentication]
+    permission_classes = [IsAuthenticated]
+    queryset = User.objects.all()
+
+    def put(self, request, author_serial, foreign_fqid):
+        author = get_object_or_404(Author, serial=author_serial)
+        foreign = get_object_or_404(Author, fqid=foreign_fqid)
+
+        if request.user != author.user:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        follow = get_object_or_404(Follow, actor=foreign, target=author)
+
+        follow.status = "ACCEPTED"
+        follow.save()
+
+        return Response(status=status.HTTP_200_OK)
+
+    def delete(self, request, author_serial, foreign_fqid):
+        author = get_object_or_404(Author, serial=author_serial)
+        foreign = get_object_or_404(Author, fqid=foreign_fqid)
+
+        if request.user != author.user:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        follow = get_object_or_404(Follow, actor=foreign, target=author)
+
+        if follow.status == "ACCEPTED":
+            follow.delete()
+
+            return Response("Unfollowed", status=status.HTTP_200_OK)
+
+        elif follow.status != "PENDING":
+            return Response("Already Done", status=status.HTTP_200_OK)
+
+        follow.status = "REJECTED"
+        follow.save()
+
+        if foreign.is_remote:
+            serialized_follow = FollowSerializer(follow)
+
+            try:
+                send_post_request(foreign.fqid + "inbox", 
+                                  serialized_follow.data)
+            except Exception as e:
+                state = status.HTTP_500_INTERNAL_SERVER_ERROR
+                return Response(str(e), status=state)
+
+    def get(self, request, author_serial, foreign_fqid):
+        author = get_object_or_404(Author, serial=author_serial)
+        foreign = get_object_or_404(Author, fqid=foreign_fqid)
+
+        if is_following(foreign, author):
+            return Response(status=status.HTTP_200_OK)
+
+        # As required in spec
+        return Response(status=status.HTTP_404_NOT_FOUND)
 
 class FollowRequestCheckAPI(APIView):
     # Retrieve pending follow requests for the given author.
@@ -414,6 +582,29 @@ class FQIDCommentsAPI(APIView):
 
         return return_serializer(comment_serializer)
 
+class FQIDRemoteCommentsAPI(APIView):
+    # NEW:
+    # Requires HTTP Basic Auth
+    #
+    # GET: Return a JSON representation of a Comment Object (and 200)
+    #     - Return 404 if either the author, entry, or remote comment
+    #       are not found.
+    #     - Return 400 if something goes wrong when serializing
+    #       the comment object requested by fqid
+    authentication_classes = [BasicAuthentication]
+    permission_classes = [IsAuthenticated]
+    queryset = User.objects.all()
+
+    def get(self, request, author_serial, entry_serial, foreign_fqid):
+        author = get_object_or_404(Author, author_serial)
+        entry = get_object_or_404(Entry.objects.exclude(visibility="DELETED"),
+                                  serial=entry_serial, author=author)
+
+        comment = get_object_or_404(fqid=foreign_fqid)
+
+        serialized_comment = make_comment_serializer(comment)
+
+        return return_serializer(serialized_comment)
 
 class CommentedPaginatedAPI(APIView):
     # Paginated list of comments made by a specific author.
@@ -423,7 +614,6 @@ class CommentedPaginatedAPI(APIView):
     permission_classes = [IsAuthenticatedOrReadOnly]
     queryset = User.objects.all()
 
-    # NOTE: Currently does not support check if the request is local / remote
     def get(self, request, author_serial):
         page_num, size, errors = get_paginated_info(request)
 
@@ -431,7 +621,15 @@ class CommentedPaginatedAPI(APIView):
             return Response(errors, status=status.HTTP_400_BAD_REQUEST)
 
         author = get_object_or_404(Author, serial=author_serial)
-        comment_serializer = paginated_author_comments(author, page_num, size)
+
+        # A remote request should only get public and unlisted entries
+        # from this, so we update the function call to account for that.
+        if request.META.get("HTTP_REFERER") != request.get_host():
+            comment_serializer = paginated_author_comments(author, page_num,
+                                                           size, True)
+        else:
+            comment_serializer = paginated_author_comments(author, page_num, 
+                                                           size)
 
         return return_serializer(comment_serializer)
 

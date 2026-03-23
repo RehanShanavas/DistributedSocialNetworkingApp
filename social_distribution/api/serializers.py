@@ -1,7 +1,6 @@
-from rest_framework import serializers
-
 from authors.models import Author
 from entries.models import Comment, CommentLike, Entry, Like
+from rest_framework import serializers
 from social.models import Follow
 
 
@@ -48,6 +47,7 @@ class LikeSerializer(serializers.ModelSerializer):
     object = serializers.CharField(source="entry.fqid")
     # Ideally we change fqid to id
     # id = serializers.CharField(source="fqid")
+    published = serializers.DateTimeField(read_only=False)
 
     class Meta:
         model = Like
@@ -79,6 +79,7 @@ class CommentLikeSerializer(serializers.ModelSerializer):
 
     type = serializers.CharField(default="like", read_only=True)
     author = AuthorSerializer()
+    published = serializers.DateTimeField(read_only=False)
 
     class Meta:
         model = CommentLike
@@ -132,6 +133,7 @@ class CommentSerializer(serializers.ModelSerializer):
     # id = serializers.CharField(source="fqid")
     comment = serializers.CharField(source="content")
     src = CommentLikeSerializer(many=True)
+    published = serializers.DateTimeField(read_only=False)
 
     class Meta:
         model = Comment
@@ -162,16 +164,18 @@ class EntrySerializer(serializers.ModelSerializer):
     # - visibility and timestamps
     # Adds fixed "type" field for federation compliance.
     type = serializers.CharField(default="entry")
-    author = AuthorSerializer(read_only=True)
+    author = AuthorSerializer()
     likes = LikesSerializer(required=False)
     comments = CommentsSerializer(required=False)
     id = serializers.CharField(source="fqid")
-    web = serializers.CharField(read_only=True)
+    web = serializers.CharField()
     contentType = serializers.CharField(source="content_type")
+    published = serializers.DateTimeField(read_only=False)
+    updated = serializers.DateTimeField(read_only=False)
 
     class Meta:
         model = Entry
-        fields = ["id", "serial", "title", "description", "content", "author",
+        fields = ["id", "title", "description", "content", "author",
                   "contentType", "visibility", "published",
                   "updated", "type", "likes", "comments", "web"]
 
@@ -194,7 +198,7 @@ class FollowSerializer(serializers.ModelSerializer):
     # - target (followed author)
     type = serializers.CharField(default="follow", read_only=True)
     actor = AuthorSerializer(read_only=True)
-    object = AuthorSerializer(read_only=True)
+    object = AuthorSerializer(source="target", read_only=True)
     state = serializers.CharField(source="status")
 
     class Meta:

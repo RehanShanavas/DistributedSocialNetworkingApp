@@ -1,0 +1,31 @@
+{% extends "main/base.html" %}
+
+{% block title %}Delete {{ obj_type|title }}{% endblock %}
+
+{% block content %}
+<a href="{% url 'nodes:node_list' %}" class="back-link">← Back to Node Management</a>
+
+<div class="post-frame" style="max-width:500px; margin-top:16px;">
+    <h2 style="margin-top:0; color:#ff6b6b;">Delete {{ obj_type|title }}?</h2>
+
+    <p style="color:#ccc;">You are about to permanently remove:</p>
+
+    <div style="background:#1a1a2e; border-radius:8px; padding:14px 18px; margin:16px 0;
+                word-break:break-all; color: var(--accent); font-weight:600;">
+        {{ obj_label }}
+    </div>
+
+    <p style="color:#888; font-size:0.88rem;">
+        This cannot be undone. If you just want to temporarily stop communication,
+        consider disabling instead.
+    </p>
+
+    <form method="post">
+        {% csrf_token %}
+        <div class="form-actions">
+            <button type="submit" class="btn-danger">Yes, Delete</button>
+            <a href="{% url 'nodes:node_list' %}" class="btn-cancel">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

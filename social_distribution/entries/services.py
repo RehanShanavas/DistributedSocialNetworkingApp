@@ -153,19 +153,14 @@ def fanout_entry(entry: Entry) -> None:
 
 
 def _push_entry_to_authors(entry: Entry, authors) -> None:
-    """
-    Helper: serialize `entry` once and POST it to each remote author's inbox.
-    """
     from api.services import make_entry_serializer, send_post_request
 
-    serializer = make_entry_serializer(entry, 1, 5)
-    if not serializer.is_valid():
-        print(f"fanout_entry: serializer invalid for entry {entry.serial}: "
-              f"{serializer.errors}")
+    # author is the first arg — pass entry.author
+    serializer = make_entry_serializer(entry.author, entry)
+    if serializer is None or not serializer.is_valid():
+        print(f"fanout_entry: serializer invalid for {entry.serial}")
         return
-
     data = serializer.data
-
     for author in authors:
         inbox_url = author.fqid.rstrip("/") + "/inbox"
         try:

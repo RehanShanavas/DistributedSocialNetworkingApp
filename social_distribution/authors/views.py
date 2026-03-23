@@ -104,9 +104,7 @@ def search_view(request):
     # --- Local results ---
     local_users = []
     if query:
-        local_users = list(
-            Author.objects.filter(display_name__icontains=query)
-        )
+        local_users = list(Author.objects.filter(display_name__icontains=query, is_remote=False))
 
     # --- Remote results (only when logged in and a query is present) ---
     remote_users = []

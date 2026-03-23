@@ -1,1 +1,1 @@
-web: gunicorn social_distribution.social_distribution.wsgi
+web: gunicorn social_distribution.wsgi --chdir social_distribution

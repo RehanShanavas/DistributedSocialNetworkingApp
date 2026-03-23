@@ -997,11 +997,11 @@ class InboxAPI(APIView):
         # Validate incoming request is from a trusted remote node OR a local
         # authenticated session (e.g. the frontend during testing).
         from api.services import authenticate_remote_node
-        # if not request.user.is_authenticated and not authenticate_remote_node(request):
-        #     return Response(
-        #         {"detail": "Invalid username/password."},
-        #         status=status.HTTP_401_UNAUTHORIZED,
-        #     )
+        if not request.user.is_authenticated and not authenticate_remote_node(request):
+            return Response(
+                {"detail": "Invalid username/password."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
 
         author = get_object_or_404(Author, serial=author_serial)
 

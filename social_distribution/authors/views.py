@@ -131,13 +131,24 @@ def search_view(request):
 
                 if resp.status_code == 200:
                     data = resp.json()
-                    # Handle both {"items": [...]} and plain list responses
-                    authors_json = (
-                        data.get("items") or
-                        data.get("authors") or
-                        data.get("src") or
-                        (data if isinstance(data, list) else [])
-                    )
+                    # Handle every possible response shape:
+                    # - plain list:            [{"id": ...}, ...]
+                    # - {"items": [...]}
+                    # - {"authors": [...]}
+                    # - {"src": [...]}
+                    # - {"results": [...]}     (DRF default pagination)
+                    if isinstance(data, list):
+                        authors_json = data
+                    elif isinstance(data, dict):
+                        authors_json = (
+                            data.get("items") or
+                            data.get("authors") or
+                            data.get("src") or
+                            data.get("results") or
+                            []
+                        )
+                    else:
+                        authors_json = []
                     for a in authors_json:
                         fqid = a.get("id") or a.get("fqid")
                         if not fqid:

@@ -88,6 +88,15 @@ def get_fqid_from_json(json):
 
 def deserialize_author(author_json, user):
     # Convert a remote author JSON API Object into an Author Model
+    # NOTE: This does not actually save any data! You will need to call
+    # .save() on the returned data (assuming there are no errors)
+    # - updates an existing model with the same fqid in the JSON if one exists
+    #     - still returns a model in this case
+    # - Currently only supports deserializing into a "Remote Author" (set
+    #   author.is_remote to True), but you can easily fix that since it
+    #   doesn't get saved in this function.
+    # - returns None, errors (str to print or use in a Response) if something
+    #   goes wrong.
 
     # data_names' values should be updated to account for how other nodes
     # define their JSON API objects.
@@ -119,6 +128,12 @@ def deserialize_entry(entry_json):
     # Does not account for any likes or comments stored inside the entry
     #     - To fix this, use the other deserialize calls accordingly
     # NOTE: Requires the assumption that the author was initialized before this
+    # NOTE: This does not actually save any data! You will need to call
+    # .save() on the returned data (assuming there are no errors)
+    # - updates an existing model with the same fqid in the JSON if one exists
+    #     - still returns a model in this case
+    # - returns None, errors (str to print or use in a Response) if something
+    #   goes wrong.
 
     # data_names' values should be updated to account for how other nodes
     # define their JSON API objects.
@@ -163,6 +178,14 @@ def deserialize_entry(entry_json):
     return entry, ""
 
 def deserialize_entries(entries_json):
+    # Convert a collection of entries from JSON API Objects to Entry models
+    # Requires the same assumptions as deserialize_entry(entry_json)
+    # NOTE: This does not actually save any data! You will need to call
+    # .save() on the returned data (assuming there are no errors)
+    # - updates an existing model with the same fqid in the JSON if one exists
+    #     - still returns a model in this case
+    # - returns None, errors (str to print or use in a Response) if something
+    #   goes wrong.
     entries = []
 
     i = 0
@@ -180,7 +203,14 @@ def deserialize_entries(entries_json):
     return entries, ""
 
 def deserialize_like(like_json):
+    # Convert a like JSON API Object to a Like model
     # Requires the assumption that both authors involved already exist in the DB
+    # NOTE: This does not actually save any data! You will need to call
+    # .save() on the returned data (assuming there are no errors)
+    # - updates an existing model with the same fqid in the JSON if one exists
+    #     - still returns a model in this case
+    # - returns None, errors (str to print or use in a Response) if something
+    #   goes wrong.
     data_names = {
         "fqid": ["id", "fqid"],
         "published": ["published"]
@@ -219,6 +249,14 @@ def deserialize_like(like_json):
     return like, ""
 
 def deserialize_likes(likes_json):
+    # Convert a Likes JSON API Object into a list of Like models
+    # requires the same assumptions as deserialize_like(like_json)
+    # NOTE: This does not actually save any data! You will need to call
+    # .save() on the returned data (assuming there are no errors)
+    # - updates an existing model with the same fqid in the JSON if one exists
+    #     - still returns a model in this case
+    # - returns None, errors (str to print or use in a Response) if something
+    #   goes wrong.
     likes = []
 
     likes_obj = likes_json.get("src")
@@ -237,7 +275,15 @@ def deserialize_likes(likes_json):
     return likes, ""
 
 def deserialize_comment(comment_json):
+    # Deserialize a Comment JSON API Object into a Comment model
+    # NOTE: This does not actually save any data! You will need to call
+    # .save() on the returned data (assuming there are no errors)
+    # - updates an existing model with the same fqid in the JSON if one exists
+    #     - still returns a model in this case
+    # - returns None, errors (str to print or use in a Response) if something
+    #   goes wrong.
     # Requires the assumption that the entry and author were saved earlier
+
     data_names = {
         "fqid": ["id", "fqid"],
         "content": ["comment", "content"],
@@ -272,6 +318,14 @@ def deserialize_comment(comment_json):
     return comment, ""
 
 def deserialize_comments(comments_json):
+    # Deserialize a Comments JSON API Object into a list of Comment models
+    # NOTE: This does not actually save any data! You will need to call
+    # .save() on the returned data (assuming there are no errors)
+    # - updates an existing model with the same fqid in the JSON if one exists
+    #     - still returns a model in this case
+    # - returns None, errors (str to print or use in a Response) if something
+    #   goes wrong.
+    # Requires the assumption that the entry and author were saved earlier
     comments = []
 
     comments_obj = comments_json.get("src")
@@ -290,7 +344,16 @@ def deserialize_comments(comments_json):
     return comments, ""
 
 def deserialize_follow(follow_json):
+    # Deserialize a Follow JSON API Object into a Follow model
+    # NOTE: This does not actually save any data! You will need to call
+    # .save() on the returned data (assuming there are no errors)
+    # - updates an existing model with the same fqid in the JSON if one exists
+    #     - still returns a model in this case
+    # - returns None, errors (str to print or use in a Response) if something
+    #   goes wrong.
     # Requires the assumption that both Authors are in the DB
+
+
     data_names = {
         "status": ["state"]
     }
@@ -326,8 +389,17 @@ def deserialize_follow(follow_json):
     return follow, ""
 
 def deserialize_comment_like(commentlike_json):
+    # Deserialize a CommentLike JSON API Object into a CommentLike model
+    #    - A CommentLike JSON API Object is any Like API Object whose "object"
+    #      field contains "commented/" (implying it's attached to a Comment)
+    # NOTE: This does not actually save any data! You will need to call
+    # .save() on the returned data (assuming there are no errors)
+    # - updates an existing model with the same fqid in the JSON if one exists
+    #     - still returns a model in this case
+    # - returns None, errors (str to print or use in a Response) if something
+    #   goes wrong.
     # Requires the assumption that the author and comment are in the DB
-    # handle author separately later
+
     data_names = {
         "published": ["published"],
         "fqid": ["fqid"],
@@ -358,6 +430,16 @@ def deserialize_comment_like(commentlike_json):
     return comment_like, errors
 
 def deserialize_comment_likes(commentlikes_json):
+    # Deserialize a CommentLikes JSON API Object into CommentLike models
+    #    - A CommentLike JSON API Object is any Like API Object whose "object"
+    #      field contains "commented/" (implying it's attached to a Comment)
+    # NOTE: This does not actually save any data! You will need to call
+    # .save() on the returned data (assuming there are no errors)
+    # - updates an existing model with the same fqid in the JSON if one exists
+    #     - still returns a model in this case
+    # - returns None, errors (str to print or use in a Response) if something
+    #   goes wrong.
+    # Requires the assumption that the author and comment are in the DB
     likes = []
 
     if commentlikes_json is None:
@@ -374,6 +456,8 @@ def deserialize_comment_likes(commentlikes_json):
     return likes, ""
 
 def deserialize_general_like(general_like_json):
+    # Determine whether to deserialize into a Like or a CommentLike
+    # SEE: deserialize_like, deserialize_comment_like for more info
     obj = general_like_json.get("object")
     comment = "commented" in obj
 
@@ -386,6 +470,8 @@ def deserialize_general_like(general_like_json):
         return deserialize_like(general_like_json)
 
 def deserialize_general_likes(general_likes_json):
+    # Deserializes a Likes API Object that could have either
+    # Like Models to convert, or CommentLike models to convert
     likes = []
 
     general_obj = general_likes_json.get("src")
@@ -417,6 +503,9 @@ def get_paginated_info(request):
     return page_num, authors_per_page, None
 
 def return_serializer(serializer):
+    # Return either a serializer's data (and 200)
+    # the errors when serializing (and 400)
+    # or a note that we could not serialize the data at all (and 400)
     if serializer is not None and serializer.is_valid():
         return Response(serializer.data, 
                         status=status.HTTP_200_OK)
@@ -428,7 +517,13 @@ def return_serializer(serializer):
         return Response("Unable to serialize data.",
                         status=status.HTTP_400_BAD_REQUEST)
 
+
 def validate_requester_perms(user, entry):
+    # Determines the level of access a user should have for a
+    # given entry.
+    #    - Generally used assuming the requester has the link,
+    #      so even if they aren't following the entry's author,
+    #      we will assume access is valid as per specification.
     if user.is_anonymous:
         return None, "UNLISTED"
 

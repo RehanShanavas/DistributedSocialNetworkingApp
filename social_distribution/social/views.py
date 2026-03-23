@@ -304,11 +304,26 @@ def follow_by_url(request):
             "users": [],
         })
 
-    # Create or update the local stub for this remote author
-    if not Author.objects.filter(fqid=author_url).exists():
+    # Create or update the local stub for this remote author.
+    # We always need a local Author record to create a Follow relationship.
+    # The fqid here comes from the real remote node so it will have the
+    # correct Heroku URL, never localhost.
+    existing = Author.objects.filter(fqid=author_url).first()
+    if existing:
+        # Update display info in case it changed
+        existing.display_name = data.get("displayName", existing.display_name)
+        existing.github = data.get("github", existing.github)
+        existing.profile_image = data.get("profileImage", existing.profile_image)
+        existing.description = data.get("description", existing.description)
+        existing.is_remote = True
+        existing.save()
+        remote = existing
+    else:
         ghost_username = f"remote_{uuid.uuid4().hex[:10]}"
-        ghost_user = User.objects.create_user(username=ghost_username,
-                                              password=uuid.uuid4().hex)
+        ghost_user = User.objects.create_user(
+            username=ghost_username,
+            password=uuid.uuid4().hex,
+        )
         remote = Author(
             user=ghost_user,
             display_name=data.get("displayName", "Remote Author"),
@@ -318,10 +333,7 @@ def follow_by_url(request):
             is_remote=True,
             fqid=author_url,
         )
-        # Bypass the fqid guard in Author.save() — fqid is already set above
         remote.save()
-    else:
-        remote = Author.objects.get(fqid=author_url)
 
     # Create or reset the follow
     follow, created = Follow.objects.get_or_create(

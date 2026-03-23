@@ -1,10 +1,11 @@
-from django.contrib.auth import login
+import uuid as _uuid
+
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
 import requests as _requests
+from requests.auth import HTTPBasicAuth
 
 from entries.models import Entry
 from social.models import Follow
@@ -92,107 +93,117 @@ def edit_profile_view(request):
 
 def search_view(request):
     """
-    Search for authors by display name.
+    Search authors by display name.
 
-    - Always searches local authors.
-    - If the user is authenticated and nodes are connected, also queries
-      each enabled remote node's /api/authors/?search=<query> endpoint
-      and merges the results, creating local stubs for any new remote authors.
+    Local results: only is_remote=False authors on this node.
+
+    Remote results: queried LIVE from each connected node on every search.
+    Remote authors are NEVER saved to the database here — they are passed
+    directly to the template as plain dicts so the Follow button can use
+    the real fqid from the remote node.
+
+    This prevents:
+    - localhost fqids being saved as remote stubs
+    - remote authors appearing under "On this node"
+    - stale stubs accumulating in the database
     """
     query = request.GET.get("q", "").strip()
 
-    # --- Local results ---
+    # --- Local results: only real authors on this node ---
     local_users = []
     if query:
         local_users = list(
-            Author.objects.filter(display_name__icontains=query)
+            Author.objects.filter(
+                display_name__icontains=query,
+                is_remote=False,
+            )
         )
 
-    # --- Remote results (only when logged in and a query is present) ---
-    remote_users = []
+    # --- Remote results: live query, no DB writes ---
+    remote_authors = []   # list of plain dicts, NOT Author model instances
     remote_errors = []
 
     if query and request.user.is_authenticated:
         from nodes.models import RemoteNode
-        from requests.auth import HTTPBasicAuth
+
+        # The host of this node — used to skip authors that belong here
+        own_host = request.get_host()
+        # Also cover the case where our fqid uses http:// locally
+        own_hosts = {own_host, own_host.replace("https://", "").replace("http://", "")}
+
+        TIMEOUT = (5, 20)  # (connect, read) — cold Heroku dynos need long read
 
         for node in RemoteNode.objects.filter(is_enabled=True):
             node_url = node.url.rstrip("/")
             search_url = f"{node_url}/api/authors/?search={query}"
             try:
-                # (connect_timeout, read_timeout) — cold Heroku dynos need 20s read
-                TIMEOUT = (5, 20)
+                # Try with auth first, fall back to no-auth
                 resp = _requests.get(
                     search_url,
                     auth=HTTPBasicAuth(node.username, node.password),
                     timeout=TIMEOUT,
                 )
-                if resp.status_code == 401:
-                    # Node doesn't accept our credentials for this endpoint —
-                    # try without auth (many nodes expose /api/authors/ publicly)
-                    resp = _requests.get(search_url, timeout=TIMEOUT)
-                elif resp.status_code != 200:
+                if resp.status_code in (401, 403):
                     resp = _requests.get(search_url, timeout=TIMEOUT)
 
-                if resp.status_code == 200:
-                    data = resp.json()
-                    # Handle every possible response shape:
-                    # - plain list:            [{"id": ...}, ...]
-                    # - {"items": [...]}
-                    # - {"authors": [...]}
-                    # - {"src": [...]}
-                    # - {"results": [...]}     (DRF default pagination)
-                    if isinstance(data, list):
-                        authors_json = data
-                    elif isinstance(data, dict):
-                        authors_json = (
-                            data.get("items") or
-                            data.get("authors") or
-                            data.get("src") or
-                            data.get("results") or
-                            []
-                        )
-                    else:
-                        authors_json = []
-                    for a in authors_json:
-                        fqid = a.get("id") or a.get("fqid")
-                        if not fqid:
-                            continue
-                        fqid = fqid.rstrip("/") + "/"
-                        # Skip if this is actually a local author
-                        if Author.objects.filter(fqid=fqid, is_remote=False).exists():
-                            continue
-                        # Create or update the local stub
-                        if not Author.objects.filter(fqid=fqid).exists():
-                            import uuid as _uuid
-                            ghost = User.objects.create_user(
-                                username=f"remote_{_uuid.uuid4().hex[:10]}",
-                                password=_uuid.uuid4().hex,
-                            )
-                            stub = Author(
-                                user=ghost,
-                                display_name=a.get("displayName", "Remote Author"),
-                                github=a.get("github", ""),
-                                profile_image=a.get("profileImage", ""),
-                                description=a.get("description", ""),
-                                is_remote=True,
-                                fqid=fqid,
-                            )
-                            stub.save()
-                            remote_users.append(stub)
-                        else:
-                            remote_users.append(Author.objects.get(fqid=fqid))
+                if resp.status_code != 200:
+                    continue
+
+                data = resp.json()
+
+                # Handle every response shape
+                if isinstance(data, list):
+                    authors_json = data
+                elif isinstance(data, dict):
+                    authors_json = (
+                        data.get("items") or
+                        data.get("authors") or
+                        data.get("src") or
+                        data.get("results") or
+                        []
+                    )
+                else:
+                    continue
+
+                for a in authors_json:
+                    fqid = a.get("id") or a.get("fqid") or ""
+                    if not fqid:
+                        continue
+                    fqid = fqid.rstrip("/") + "/"
+
+                    # Skip if this author belongs to our own node
+                    # (catches localhost fqids and our real Heroku fqids)
+                    if any(h in fqid for h in own_hosts):
+                        continue
+
+                    # Skip if we already know this as a local (non-remote) author
+                    if Author.objects.filter(fqid=fqid, is_remote=False).exists():
+                        continue
+
+                    # Pass as a plain dict — do NOT save to DB
+                    remote_authors.append({
+                        "fqid": fqid,
+                        "display_name": a.get("displayName") or a.get("display_name") or "Remote Author",
+                        "profile_image": a.get("profileImage") or a.get("profile_image") or "",
+                        "github": a.get("github") or "",
+                        "description": a.get("description") or "",
+                        "node_url": node_url,
+                    })
 
             except Exception as exc:
                 remote_errors.append(f"{node.url}: {exc}")
 
-    # Merge — exclude remote authors already in local results
-    local_fqids = {u.fqid for u in local_users}
-    merged_remote = [u for u in remote_users if u.fqid not in local_fqids]
+    # Deduplicate remote results by fqid
+    seen = set()
+    deduped_remote = []
+    for a in remote_authors:
+        if a["fqid"] not in seen:
+            seen.add(a["fqid"])
+            deduped_remote.append(a)
 
     return render(request, "main/search.html", {
         "users": local_users,
-        "remote_users": merged_remote,
+        "remote_users": deduped_remote,
         "remote_errors": remote_errors,
         "query": query,
     })

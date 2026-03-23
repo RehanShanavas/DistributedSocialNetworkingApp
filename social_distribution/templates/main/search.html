@@ -19,7 +19,7 @@
 {% if query %}
 
     <!-- ============================================================
-         LOCAL RESULTS
+         LOCAL RESULTS — real authors on this node
          ============================================================ -->
     {% if users %}
     <div class="search-section-label">On this node</div>
@@ -43,10 +43,10 @@
     {% endif %}
 
     <!-- ============================================================
-         REMOTE RESULTS
+         REMOTE RESULTS — live from other nodes, never saved to DB
          ============================================================ -->
     {% if remote_users %}
-    <div class="search-section-label" style="margin-top: 28px;">On other nodes</div>
+    <div class="search-section-label" style="margin-top:28px;">On other nodes</div>
     <div class="user-results">
         {% for u in remote_users %}
         <div class="user-frame user-frame-remote">
@@ -54,9 +54,11 @@
                 <img class="user-avatar-small"
                      src="{% if u.profile_image %}{{ u.profile_image }}{% else %}https://a0.pikist.com/pngimg/1140/162/user-profile-login-avatar-heroes-user-blue-icons-circle-symbol-logo.png{% endif %}"
                      alt="avatar">
-                <div style="flex:1;">
+                <div style="flex:1; min-width:0;">
                     <div class="user-name">{{ u.display_name }}</div>
-                    <div class="user-node-label remote-label">{{ u.fqid|slice:":40" }}…</div>
+                    <div class="user-node-label remote-label" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                        {{ u.node_url }}
+                    </div>
                 </div>
                 {% if user.is_authenticated %}
                 <button class="remote-follow-btn"
@@ -71,18 +73,14 @@
     </div>
     {% endif %}
 
-    <!-- No results at all -->
     {% if not users and not remote_users %}
     <p class="empty-msg">No results for "{{ query }}".</p>
     {% endif %}
 
-    <!-- Remote node errors (only show in debug / staff) -->
     {% if remote_errors and user.is_staff %}
     <div style="margin-top:16px; font-size:0.78rem; color:#555;">
         <strong>Remote search errors:</strong>
-        {% for e in remote_errors %}
-        <div>{{ e }}</div>
-        {% endfor %}
+        {% for e in remote_errors %}<div>{{ e }}</div>{% endfor %}
     </div>
     {% endif %}
 
@@ -90,7 +88,6 @@
 
 <!-- ============================================================
      FALLBACK: Follow by URL
-     Only shown when user is logged in and has typed a query
      ============================================================ -->
 {% if user.is_authenticated %}
 <div class="search-divider">
@@ -98,9 +95,7 @@
 </div>
 
 <div class="post-frame remote-follow-box">
-    <h2 style="margin-top:0; font-size:1rem; color: var(--accent);">
-        Follow by URL
-    </h2>
+    <h2 style="margin-top:0; font-size:1rem; color:var(--accent);">Follow by URL</h2>
     <p style="color:#777; font-size:0.83rem; margin-bottom:12px;">
         Use this if the person doesn't appear in search results above.
     </p>
@@ -129,34 +124,30 @@
 {% endif %}
 
 <!-- ============================================================
-     AJAX follow handler for remote users
+     Hidden form used by the Follow buttons on remote results.
+     Submits fqid to follow_by_url just like the manual URL box.
      ============================================================ -->
+{% if user.is_authenticated %}
+<form id="follow-fqid-form" method="post" action="{% url 'follow_by_url' %}" style="display:none;">
+    {% csrf_token %}
+    <input type="hidden" name="author_url" id="follow-fqid-input">
+</form>
+{% endif %}
+
 <script>
 document.querySelectorAll('.remote-follow-btn').forEach(function(btn) {
     btn.addEventListener('click', function() {
         const fqid = btn.dataset.fqid;
-        const name = btn.dataset.name;
         btn.disabled = true;
         btn.textContent = 'Sending...';
 
-        const formData = new FormData();
-        formData.append('author_url', fqid);
-        formData.append('csrfmiddlewaretoken', '{{ csrf_token }}');
-
-        fetch('{% url "follow_by_url" %}', {
-            method: 'POST',
-            body: formData,
-        })
-        .then(resp => {
-            // follow_by_url redirects/renders — treat any non-error as success
-            btn.textContent = 'Requested ✓';
-            btn.style.color = '#4ade80';
-            btn.style.borderColor = '#4ade80';
-        })
-        .catch(() => {
-            btn.textContent = 'Failed';
-            btn.disabled = false;
-        });
+        // Submit the hidden form with this fqid
+        const form = document.getElementById('follow-fqid-form');
+        const input = document.getElementById('follow-fqid-input');
+        if (form && input) {
+            input.value = fqid;
+            form.submit();
+        }
     });
 });
 </script>
@@ -169,82 +160,32 @@ document.querySelectorAll('.remote-follow-btn').forEach(function(btn) {
     color: #555;
     margin: 20px 0 10px;
 }
-.user-frame-link {
-    text-decoration: none;
-    display: block;
-}
-.user-frame-remote {
-    border-color: rgba(140, 120, 255, 0.2);
-}
-.user-frame-inner {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
+.user-frame-link { text-decoration: none; display: block; }
+.user-frame-remote { border-color: rgba(140,120,255,0.2); }
+.user-frame-inner { display: flex; align-items: center; gap: 12px; }
 .user-avatar-small {
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 1px solid #2a2a3e;
-    flex-shrink: 0;
+    width: 38px; height: 38px; border-radius: 50%;
+    object-fit: cover; border: 1px solid #2a2a3e; flex-shrink: 0;
 }
-.user-name {
-    font-weight: 500;
-    color: #ddd;
-    font-size: 0.95rem;
-}
-.user-node-label {
-    font-size: 0.72rem;
-    color: #555;
-    margin-top: 2px;
-}
-.remote-label {
-    color: var(--accent);
-    opacity: 0.7;
-}
-.empty-msg {
-    color: #666;
-    font-size: 0.9rem;
-    margin-top: 16px;
-}
+.user-name { font-weight: 500; color: #ddd; font-size: 0.95rem; }
+.user-node-label { font-size: 0.72rem; color: #555; margin-top: 2px; }
+.remote-label { color: var(--accent); opacity: 0.7; }
+.empty-msg { color: #666; font-size: 0.9rem; margin-top: 16px; }
 .search-divider {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin: 32px 0 20px;
-    color: #444;
-    font-size: 0.82rem;
+    display: flex; align-items: center; gap: 12px;
+    margin: 32px 0 20px; color: #444; font-size: 0.82rem;
 }
-.search-divider::before,
-.search-divider::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: #1e1e30;
+.search-divider::before, .search-divider::after {
+    content: ''; flex: 1; height: 1px; background: #1e1e30;
 }
-.remote-follow-box {
-    max-width: 540px;
-}
+.remote-follow-box { max-width: 540px; }
 .remote-follow-btn {
-    background: none;
-    border: 1px solid var(--accent);
-    color: var(--accent);
-    border-radius: 20px;
-    padding: 4px 14px;
-    font-size: 0.8rem;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: background 0.15s, color 0.15s;
-    flex-shrink: 0;
+    background: none; border: 1px solid var(--accent);
+    color: var(--accent); border-radius: 20px; padding: 4px 14px;
+    font-size: 0.8rem; cursor: pointer; white-space: nowrap;
+    transition: background 0.15s, color 0.15s; flex-shrink: 0;
 }
-.remote-follow-btn:hover {
-    background: var(--accent);
-    color: #000;
-}
-.remote-follow-btn:disabled {
-    opacity: 0.6;
-    cursor: default;
-}
+.remote-follow-btn:hover { background: var(--accent); color: #000; }
+.remote-follow-btn:disabled { opacity: 0.6; cursor: default; }
 </style>
 {% endblock %}

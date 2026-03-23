@@ -1,0 +1,173 @@
+{% extends "main/base.html" %}
+
+{% block title %}{{ action }} Node{% endblock %}
+
+{% block content %}
+<a href="{% url 'nodes:node_list' %}" class="back-link">← Back to Nodes</a>
+
+<div class="post-frame" style="max-width: 580px; margin-top: 16px;">
+    <h1 style="margin-top:0; font-size:1.4rem;">{{ action }} Remote Node</h1>
+
+    {% if action == "Add" %}
+    <p style="color:#888; font-size:0.87rem; margin-bottom:20px;">
+        Enter the connection details for the remote node. The URL and credentials
+        must match what the other team has configured on their end.
+    </p>
+    {% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+        <div style="color:#ff6b6b; margin-bottom:14px;">
+            {% for error in form.non_field_errors %}
+            <p style="margin:0;">{{ error }}</p>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- URL -->
+        <div class="form-group">
+            <label class="form-label" for="{{ form.url.id_for_label }}">
+                Node URL
+                <span class="field-required">*</span>
+            </label>
+            <input class="form-input {% if form.url.errors %}input-error{% endif %}"
+                   type="url"
+                   name="{{ form.url.html_name }}"
+                   id="{{ form.url.id_for_label }}"
+                   value="{{ form.url.value|default:'' }}"
+                   placeholder="https://otherteam.herokuapp.com/"
+                   required>
+            <span class="field-help">Base URL of the remote node. Must end with <code>/</code>.</span>
+            {% if form.url.errors %}
+            <span class="field-error">{{ form.url.errors|join:", " }}</span>
+            {% endif %}
+        </div>
+
+        <!-- Username -->
+        <div class="form-group">
+            <label class="form-label" for="{{ form.username.id_for_label }}">
+                Username
+                <span class="field-required">*</span>
+            </label>
+            <input class="form-input {% if form.username.errors %}input-error{% endif %}"
+                   type="text"
+                   name="{{ form.username.html_name }}"
+                   id="{{ form.username.id_for_label }}"
+                   value="{{ form.username.value|default:'' }}"
+                   placeholder="e.g. social_distrib_inbox"
+                   required>
+            <span class="field-help">Username this node sends when calling the remote node's API.</span>
+            {% if form.username.errors %}
+            <span class="field-error">{{ form.username.errors|join:", " }}</span>
+            {% endif %}
+        </div>
+
+        <!-- Password -->
+        <div class="form-group">
+            <label class="form-label" for="{{ form.password.id_for_label }}">
+                Password
+                <span class="field-required">*</span>
+            </label>
+            <div class="password-field-wrapper">
+                <input class="form-input {% if form.password.errors %}input-error{% endif %}"
+                       type="password"
+                       name="{{ form.password.html_name }}"
+                       id="{{ form.password.id_for_label }}"
+                       value="{{ form.password.value|default:'' }}"
+                       placeholder="••••••••"
+                       required>
+                <button type="button" class="show-password-btn" onclick="togglePassword(this)">Show</button>
+            </div>
+            <span class="field-help">Password used for outgoing HTTP Basic Auth to this node.</span>
+            {% if form.password.errors %}
+            <span class="field-error">{{ form.password.errors|join:", " }}</span>
+            {% endif %}
+        </div>
+
+        <!-- Is Enabled -->
+        <div class="form-group" style="display:flex; align-items:center; gap:12px; flex-direction:row;">
+            <input type="checkbox"
+                   name="{{ form.is_enabled.html_name }}"
+                   id="{{ form.is_enabled.id_for_label }}"
+                   {% if form.is_enabled.value %}checked{% endif %}
+                   style="width:18px; height:18px; accent-color: var(--accent); cursor:pointer;">
+            <div>
+                <label class="form-label" for="{{ form.is_enabled.id_for_label }}" style="margin-bottom:0; cursor:pointer;">
+                    Enable this node
+                </label>
+                <div class="field-help" style="margin-top:2px;">Uncheck to block all communication without deleting the record.</div>
+            </div>
+        </div>
+
+        <div class="form-actions" style="margin-top:24px;">
+            <button type="submit" class="btn-primary">{{ action }} Node</button>
+            <a href="{% url 'nodes:node_list' %}" class="btn-cancel">Cancel</a>
+        </div>
+    </form>
+</div>
+
+<style>
+.field-required {
+    color: #ff6b6b;
+    margin-left: 2px;
+}
+.field-help {
+    display: block;
+    font-size: 0.78rem;
+    color: #666;
+    margin-top: 4px;
+}
+.field-help code {
+    background: #1a1a2e;
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-size: 0.85em;
+}
+.field-error {
+    display: block;
+    font-size: 0.82rem;
+    color: #ff6b6b;
+    margin-top: 4px;
+}
+.input-error {
+    border-color: #ff6b6b !important;
+}
+.password-field-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+.password-field-wrapper .form-input {
+    flex: 1;
+    padding-right: 60px;
+}
+.show-password-btn {
+    position: absolute;
+    right: 10px;
+    background: none;
+    border: none;
+    color: var(--accent);
+    font-size: 0.8rem;
+    cursor: pointer;
+    padding: 4px 6px;
+}
+.show-password-btn:hover {
+    text-decoration: underline;
+}
+</style>
+
+<script>
+function togglePassword(btn) {
+    const input = btn.previousElementSibling;
+    if (input.type === 'password') {
+        input.type = 'text';
+        btn.textContent = 'Hide';
+    } else {
+        input.type = 'password';
+        btn.textContent = 'Show';
+    }
+}
+</script>
+{% endblock %}

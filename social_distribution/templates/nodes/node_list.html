@@ -1,0 +1,146 @@
+{% extends "main/base.html" %}
+
+{% block title %}Remote Nodes{% endblock %}
+
+{% block content %}
+<div class="nodes-header">
+    <h1>Remote Nodes</h1>
+    <a href="{% url 'nodes:node_add' %}" class="btn-primary">+ Add Node</a>
+</div>
+
+<p style="color:#888; font-size:0.88rem; margin-bottom:24px;">
+    Manage trusted node-to-node connections. Only enabled nodes can send or receive
+    federated content. Credentials are used for outgoing HTTP Basic Auth.
+</p>
+
+{% if nodes %}
+<div class="nodes-table-wrapper">
+    <table class="nodes-table">
+        <thead>
+            <tr>
+                <th>URL</th>
+                <th>Username</th>
+                <th>Status</th>
+                <th>Added</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for node in nodes %}
+            <tr class="{% if not node.is_enabled %}node-row-disabled{% endif %}">
+                <td class="node-url">
+                    <a href="{{ node.url }}" target="_blank" rel="noopener">{{ node.url }}</a>
+                </td>
+                <td>{{ node.username }}</td>
+                <td>
+                    {% if node.is_enabled %}
+                    <span class="status-badge status-enabled">Enabled</span>
+                    {% else %}
+                    <span class="status-badge status-disabled">Disabled</span>
+                    {% endif %}
+                </td>
+                <td class="node-date">{{ node.created|date:"M d, Y" }}</td>
+                <td class="node-actions">
+                    <a href="{% url 'nodes:node_toggle' node.id %}" 
+                       class="action-link {% if node.is_enabled %}action-disable{% else %}action-enable{% endif %}">
+                        {% if node.is_enabled %}Disable{% else %}Enable{% endif %}
+                    </a>
+                    <a href="{% url 'nodes:node_edit' node.id %}" class="action-link action-edit">Edit</a>
+                    <a href="{% url 'nodes:node_delete' node.id %}" class="action-link action-delete">Delete</a>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="post-frame" style="text-align:center; color:#666; padding: 40px;">
+    <div style="font-size:2rem; margin-bottom:12px;">🔗</div>
+    <p style="margin:0 0 16px;">No remote nodes connected yet.</p>
+    <a href="{% url 'nodes:node_add' %}" class="btn-primary">Connect your first node</a>
+</div>
+{% endif %}
+
+<style>
+.nodes-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+.nodes-table-wrapper {
+    overflow-x: auto;
+}
+.nodes-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+.nodes-table th {
+    text-align: left;
+    padding: 10px 14px;
+    color: #888;
+    font-weight: 500;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid #2a2a3e;
+}
+.nodes-table td {
+    padding: 12px 14px;
+    border-bottom: 1px solid #1a1a2e;
+    vertical-align: middle;
+}
+.nodes-table tr:last-child td {
+    border-bottom: none;
+}
+.node-row-disabled td {
+    opacity: 0.45;
+}
+.node-url a {
+    color: var(--accent);
+    text-decoration: none;
+    word-break: break-all;
+}
+.node-url a:hover {
+    text-decoration: underline;
+}
+.node-date {
+    color: #666;
+    white-space: nowrap;
+}
+.status-badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 12px;
+    font-size: 0.78rem;
+    font-weight: 500;
+}
+.status-enabled {
+    background: rgba(74, 222, 128, 0.12);
+    color: #4ade80;
+    border: 1px solid rgba(74, 222, 128, 0.3);
+}
+.status-disabled {
+    background: rgba(255, 107, 107, 0.1);
+    color: #ff6b6b;
+    border: 1px solid rgba(255, 107, 107, 0.25);
+}
+.node-actions {
+    display: flex;
+    gap: 10px;
+    white-space: nowrap;
+}
+.action-link {
+    font-size: 0.82rem;
+    font-weight: 500;
+    text-decoration: none;
+    padding: 3px 0;
+}
+.action-disable { color: #f59e0b; }
+.action-enable  { color: #4ade80; }
+.action-edit    { color: var(--accent); }
+.action-delete  { color: #ff6b6b; }
+.action-link:hover { text-decoration: underline; }
+</style>
+{% endblock %}

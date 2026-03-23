@@ -5,13 +5,15 @@
 {% block content %}
 <h1>Search</h1>
 
+<!-- Local author search -->
 <form method="get">
     <input
         class="search-bar"
         type="text"
         name="q"
         value="{{ query }}"
-        placeholder="Search users..."
+        placeholder="Search local users by name..."
+        autofocus
     >
 </form>
 
@@ -19,11 +21,118 @@
 {% for u in users %}
     <a href="{% url 'authors:public_profile' u.serial %}">
         <div class="user-frame">
-            {{ u.display_name }}
+            <div class="user-frame-inner">
+                <img class="user-avatar-small"
+                     src="{% if u.profile_image %}{{ u.profile_image }}{% else %}https://a0.pikist.com/pngimg/1140/162/user-profile-login-avatar-heroes-user-blue-icons-circle-symbol-logo.png{% endif %}"
+                     alt="avatar">
+                <div>
+                    <div class="user-name">{{ u.display_name }}</div>
+                    {% if u.is_remote %}
+                    <div class="user-node-badge">Remote</div>
+                    {% endif %}
+                </div>
+            </div>
         </div>
     </a>
 {% empty %}
-    <p>No users found</p>
+    {% if query %}
+    <p class="empty-msg">No local users found for "{{ query }}".</p>
+    {% endif %}
 {% endfor %}
 </div>
+
+<!-- Divider -->
+<div class="search-divider">
+    <span>or follow a remote author by URL</span>
+</div>
+
+<!-- Remote author follow by URL -->
+{% if user.is_authenticated %}
+<div class="post-frame remote-follow-box">
+    <h2 style="margin-top:0; font-size:1.1rem; color: var(--accent);">Follow Remote Author</h2>
+    <p style="color:#aaa; font-size:0.88rem; margin-bottom:14px;">
+        Paste the full API URL of any author on another node.<br>
+        Example: <code style="background:#1a1a2e; padding:2px 6px; border-radius:4px;">https://othernode.com/api/authors/some-uuid/</code>
+    </p>
+
+    {% if follow_error %}
+    <div class="auth-error" style="margin-bottom:12px;">{{ follow_error }}</div>
+    {% endif %}
+
+    {% if follow_success %}
+    <div style="color:#4ade80; margin-bottom:12px; font-size:0.9rem;">{{ follow_success }}</div>
+    {% endif %}
+
+    <form method="post" action="{% url 'follow_by_url' %}">
+        {% csrf_token %}
+        <input
+            class="search-bar"
+            type="url"
+            name="author_url"
+            placeholder="https://othernode.com/api/authors/uuid/"
+            style="margin-bottom: 10px;"
+            required
+        >
+        <button type="submit" class="btn-primary" style="width:100%;">
+            Send Follow Request
+        </button>
+    </form>
+</div>
+{% else %}
+<div class="post-frame remote-follow-box" style="text-align:center; color:#888;">
+    <a href="{% url 'login' %}" style="color: var(--accent);">Log in</a> to follow remote authors.
+</div>
+{% endif %}
+
+<style>
+.search-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 28px 0 20px;
+    color: #555;
+    font-size: 0.85rem;
+}
+.search-divider::before,
+.search-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: #2a2a3e;
+}
+.remote-follow-box {
+    max-width: 600px;
+}
+.user-frame-inner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.user-avatar-small {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid #2a2a3e;
+}
+.user-name {
+    font-weight: 500;
+    color: #ddd;
+}
+.user-node-badge {
+    font-size: 0.72rem;
+    color: var(--accent);
+    background: rgba(140,120,255,0.12);
+    border: 1px solid rgba(140,120,255,0.3);
+    padding: 1px 6px;
+    border-radius: 10px;
+    display: inline-block;
+    margin-top: 2px;
+}
+.empty-msg {
+    color: #666;
+    font-size: 0.9rem;
+    padding: 8px 0;
+}
+</style>
 {% endblock %}

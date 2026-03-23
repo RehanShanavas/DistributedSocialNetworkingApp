@@ -1,9 +1,12 @@
+import uuid
+
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from api.serializers import FollowSerializer
-from api.services import send_post_request
+from api.services import send_get_request, send_post_request
 from authors.models import Author
 
 from .models import Follow
@@ -235,3 +238,92 @@ def friends_view(request):
         actor=me, status="ACCEPTED", target__in=following_me_ids
     ).select_related("target")
     return render(request, "social/friends.html", {"friends": friends})
+
+
+# ---------------------------------------------------------------------------
+# Remote follow by URL
+# ---------------------------------------------------------------------------
+
+@login_required
+def follow_by_url(request):
+    """
+    Allow a user to follow a remote author by entering their full API URL.
+
+    Steps:
+    1. Fetch the remote author's profile JSON from their URL.
+    2. Create a local Author stub for them if one doesn't exist.
+    3. Create a PENDING Follow and POST it to the remote inbox.
+    4. Redirect back to search with a success or error message.
+    """
+    if request.method != "POST":
+        return redirect("search")
+
+    raw_url = request.POST.get("author_url", "").strip()
+    if not raw_url:
+        return redirect("search")
+
+    # Normalise: ensure trailing slash
+    author_url = raw_url.rstrip("/") + "/"
+
+    actor = Author.objects.get(user=request.user)
+
+    # Don't follow yourself
+    if actor.fqid == author_url:
+        return render(request, "main/search.html", {
+            "follow_error": "You cannot follow yourself.",
+            "query": "",
+            "users": [],
+        })
+
+    # Fetch the remote author profile
+    try:
+        resp = send_get_request(author_url)
+        data = resp.json()
+    except Exception as exc:
+        return render(request, "main/search.html", {
+            "follow_error": f"Could not reach that node: {exc}",
+            "query": "",
+            "users": [],
+        })
+
+    # Create or update the local stub for this remote author
+    if not Author.objects.filter(fqid=author_url).exists():
+        ghost_username = f"remote_{uuid.uuid4().hex[:10]}"
+        ghost_user = User.objects.create_user(username=ghost_username,
+                                              password=uuid.uuid4().hex)
+        remote = Author(
+            user=ghost_user,
+            display_name=data.get("displayName", "Remote Author"),
+            github=data.get("github", ""),
+            profile_image=data.get("profileImage", ""),
+            description=data.get("description", ""),
+            is_remote=True,
+            fqid=author_url,
+        )
+        # Bypass the fqid guard in Author.save() — fqid is already set above
+        remote.save()
+    else:
+        remote = Author.objects.get(fqid=author_url)
+
+    # Create or reset the follow
+    follow, created = Follow.objects.get_or_create(
+        actor=actor,
+        target=remote,
+        defaults={"status": "PENDING"},
+    )
+    if not created:
+        follow.status = "PENDING"
+        follow.save()
+
+    # Deliver to remote inbox
+    try:
+        inbox_url = author_url + "inbox"
+        send_post_request(inbox_url, FollowSerializer(follow).data)
+    except Exception as exc:
+        print(f"follow_by_url: inbox delivery failed: {exc}")
+
+    return render(request, "main/search.html", {
+        "follow_success": f"Follow request sent to {data.get('displayName', author_url)}!",
+        "query": "",
+        "users": [],
+    })

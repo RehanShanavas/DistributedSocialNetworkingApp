@@ -104,7 +104,9 @@ def search_view(request):
     # --- Local results ---
     local_users = []
     if query:
-        local_users = list(Author.objects.filter(display_name__icontains=query, is_remote=False))
+        local_users = list(
+            Author.objects.filter(display_name__icontains=query)
+        )
 
     # --- Remote results (only when logged in and a query is present) ---
     remote_users = []
@@ -118,14 +120,19 @@ def search_view(request):
             node_url = node.url.rstrip("/")
             search_url = f"{node_url}/api/authors/?search={query}"
             try:
+                # (connect_timeout, read_timeout) — cold Heroku dynos need 20s read
+                TIMEOUT = (5, 20)
                 resp = _requests.get(
                     search_url,
                     auth=HTTPBasicAuth(node.username, node.password),
-                    timeout=8,
+                    timeout=TIMEOUT,
                 )
-                if resp.status_code != 200:
-                    # Try without auth — some nodes expose this publicly
-                    resp = _requests.get(search_url, timeout=8)
+                if resp.status_code == 401:
+                    # Node doesn't accept our credentials for this endpoint —
+                    # try without auth (many nodes expose /api/authors/ publicly)
+                    resp = _requests.get(search_url, timeout=TIMEOUT)
+                elif resp.status_code != 200:
+                    resp = _requests.get(search_url, timeout=TIMEOUT)
 
                 if resp.status_code == 200:
                     data = resp.json()

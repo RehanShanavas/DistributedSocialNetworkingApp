@@ -333,12 +333,26 @@ def follow_by_url(request):
         follow.status = "PENDING"
         follow.save()
 
-    # Deliver to remote inbox
+    # Deliver to remote inbox.
+    # author_url already ends with "/" so inbox_url = ".../authors/uuid/inbox"
+    inbox_url = author_url.rstrip("/") + "/inbox"
+    delivery_error = None
     try:
-        inbox_url = author_url + "inbox"
         send_post_request(inbox_url, FollowSerializer(follow).data)
     except Exception as exc:
-        print(f"follow_by_url: inbox delivery failed: {exc}")
+        delivery_error = str(exc)
+        print(f"follow_by_url: inbox delivery failed to {inbox_url}: {exc}")
+
+    if delivery_error:
+        return render(request, "main/search.html", {
+            "follow_error": (
+                f"Follow request created locally but could not be delivered to "
+                f"{data.get('displayName', author_url)}'s inbox: {delivery_error}. "
+                f"Check that your outgoing node credentials for their node are correct in /nodes/."
+            ),
+            "query": "",
+            "users": [],
+        })
 
     return render(request, "main/search.html", {
         "follow_success": f"Follow request sent to {data.get('displayName', author_url)}!",

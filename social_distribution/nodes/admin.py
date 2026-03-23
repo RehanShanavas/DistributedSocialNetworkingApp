@@ -48,3 +48,12 @@ class RemoteNodeAdmin(admin.ModelAdmin):
             },
         ),
     ]
+    
+from .models import InboxCredential, RemoteNode
+
+@admin.register(InboxCredential)
+class InboxCredentialAdmin(admin.ModelAdmin):
+    list_display = ["username", "label", "is_enabled", "created"]
+    list_editable = ["is_enabled"]
+    search_fields = ["label", "username"]
+    readonly_fields = ["id", "created"]

@@ -90,7 +90,11 @@ def authenticate_remote_node(request) -> bool:
     except Exception:
         return False
 
-    return RemoteNode.objects.filter(
+    # Incoming auth is validated against InboxCredential, not RemoteNode.
+    # RemoteNode stores outgoing credentials (what we send out).
+    # InboxCredential stores incoming credentials (what others send to us).
+    from nodes.models import InboxCredential
+    return InboxCredential.objects.filter(
         username=username,
         password=password,
         is_enabled=True,

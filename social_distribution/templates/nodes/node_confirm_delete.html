@@ -1,32 +1,23 @@
 {% extends "main/base.html" %}
 
-{% block title %}Delete Node{% endblock %}
+{% block title %}Delete {{ obj_type|title }}{% endblock %}
 
 {% block content %}
-<a href="{% url 'nodes:node_list' %}" class="back-link">← Back to Nodes</a>
+<a href="{% url 'nodes:node_list' %}" class="back-link">← Back to Node Management</a>
 
 <div class="post-frame" style="max-width:500px; margin-top:16px;">
-    <h2 style="margin-top:0; color:#ff6b6b;">Delete Node?</h2>
+    <h2 style="margin-top:0; color:#ff6b6b;">Delete {{ obj_type|title }}?</h2>
 
-    <p style="color:#ccc;">
-        You are about to permanently remove the connection to:
-    </p>
+    <p style="color:#ccc;">You are about to permanently remove:</p>
 
-    <div style="background:#1a1a2e; border-radius:8px; padding:14px 18px; margin:16px 0;">
-        <div style="color: var(--accent); font-weight:600; word-break:break-all;">{{ node.url }}</div>
-        <div style="color:#888; font-size:0.85rem; margin-top:4px;">
-            Username: {{ node.username }} &nbsp;·&nbsp;
-            {% if node.is_enabled %}
-            <span style="color:#4ade80;">Enabled</span>
-            {% else %}
-            <span style="color:#ff6b6b;">Disabled</span>
-            {% endif %}
-        </div>
+    <div style="background:#1a1a2e; border-radius:8px; padding:14px 18px; margin:16px 0;
+                word-break:break-all; color: var(--accent); font-weight:600;">
+        {{ obj_label }}
     </div>
 
     <p style="color:#888; font-size:0.88rem;">
-        This cannot be undone. If you want to temporarily stop communicating with this
-        node, consider <a href="{% url 'nodes:node_toggle' node.id %}" style="color: var(--accent);">disabling it</a> instead.
+        This cannot be undone. If you just want to temporarily stop communication,
+        consider disabling instead.
     </p>
 
     <form method="post">

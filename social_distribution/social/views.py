@@ -262,8 +262,10 @@ def follow_by_url(request):
     if not raw_url:
         return redirect("search")
 
-    # Normalise: ensure trailing slash
+    # Normalise: ensure trailing slash and always use https
+    # (http fqids from remote nodes cause SSL redirect failures on Heroku)
     author_url = raw_url.rstrip("/") + "/"
+    author_url = author_url.replace("http://", "https://")
 
     actor = Author.objects.get(user=request.user)
 

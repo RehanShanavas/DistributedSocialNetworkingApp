@@ -28,6 +28,8 @@ SECRET_KEY = 'django-insecure-hnrm@o&-mc&2)7=7_$-5@^4lcpb1*g^#p(g&i2termx=$dh096
 DEBUG = True
 
 ALLOWED_HOSTS = ["*"]
+USE_X_FORWARDED_HOST = True
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 
 # Application definition

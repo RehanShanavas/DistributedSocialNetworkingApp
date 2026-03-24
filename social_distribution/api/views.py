@@ -203,7 +203,7 @@ class FollowingRemoteAPI(APIView):
             serialized_follow = FollowSerializer(follow)
 
             try:
-                send_post_request(foreign.fqid + "inbox", 
+                send_post_request(foreign.fqid + "inbox/", 
                                   serialized_follow.data)
             except Exception as e:
                 state = status.HTTP_500_INTERNAL_SERVER_ERROR
@@ -278,7 +278,7 @@ class FollowersAPI(APIView):
             serialized_follow = FollowSerializer(follow)
 
             try:
-                send_post_request(foreign.fqid + "inbox", 
+                send_post_request(foreign.fqid + "inbox/", 
                                   serialized_follow.data)
             except Exception as e:
                 state = status.HTTP_500_INTERNAL_SERVER_ERROR

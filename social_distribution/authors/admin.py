@@ -12,8 +12,8 @@ class AuthorAdmin(admin.ModelAdmin):
     list_display = ["display_name", "admin_verified"]
 
     fieldsets = [
-        ("Admin Info", {"fields": ["user", "admin_verified", "serial", "is_remote"]}),
-        ("Public Info", {"fields": ["display_name", "github", "profile_image", "description"]})
-    ]
+    ("Admin Info", {"fields": ["user", "admin_verified", "serial", "is_remote", "fqid"]}),
+    ("Public Info", {"fields": ["display_name", "github", "profile_image", "description"]})
+]
 
 admin.site.register(Author, AuthorAdmin)

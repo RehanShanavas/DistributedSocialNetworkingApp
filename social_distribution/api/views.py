@@ -109,8 +109,11 @@ class AuthorsAPI(APIView):
         if errors is not None:
             return Response(errors, status=status.HTTP_400_BAD_REQUEST)
 
-        pages = Paginator(Author.objects.order_by("id"), size)
-
+        search = request.query_params.get("search", "").strip()
+        qs = Author.objects.filter(is_remote=False).order_by("id")
+        if search:
+            qs = qs.filter(display_name__icontains=search)
+        pages = Paginator(qs, size)
         try:
             author_page = pages.get_page(page_num)
         except (PageNotAnInteger, EmptyPage):
@@ -203,7 +206,7 @@ class FollowingRemoteAPI(APIView):
             serialized_follow = FollowSerializer(follow)
 
             try:
-                send_post_request(foreign.fqid + "inbox", 
+                send_post_request(foreign.fqid + "inbox/", 
                                   serialized_follow.data)
             except Exception as e:
                 state = status.HTTP_500_INTERNAL_SERVER_ERROR
@@ -278,7 +281,7 @@ class FollowersAPI(APIView):
             serialized_follow = FollowSerializer(follow)
 
             try:
-                send_post_request(foreign.fqid + "inbox", 
+                send_post_request(foreign.fqid + "inbox/", 
                                   serialized_follow.data)
             except Exception as e:
                 state = status.HTTP_500_INTERNAL_SERVER_ERROR
@@ -893,66 +896,66 @@ class FQIDLikeAPI(APIView):
         return return_serializer(like)
 
 class InboxAPI(APIView):
-    # Inbox endpoint for receiving federated objects.
-    # Auth: authentication_classes and permission_classes are intentionally
-    # empty — DRF BasicAuthentication checks credentials against Django users,
-    # but remote nodes use InboxCredential records (not Django users).
-    # We call authenticate_remote_node() manually inside post() instead.
     authentication_classes = []
     permission_classes = []
     queryset = User.objects.all()
+
+    def _get_ghost_user(self, request):
+        """Return a real User for use as ghost user when request is anonymous."""
+        if request.user.is_authenticated:
+            return request.user
+        import uuid as _uuid
+        ghost_user = User.objects.create_user(
+            username=f"remote_{_uuid.uuid4().hex[:10]}",
+            password=_uuid.uuid4().hex,
+        )
+        return ghost_user
 
     def error_response(self, error):
         return Response(error, status=status.HTTP_400_BAD_REQUEST)
 
     def post_entry(self, request, author):
-        author, error = deserialize_author(request.data.get("author"),
-                                           request.user)
+        ghost_user = self._get_ghost_user(request)
+        author, error = deserialize_author(request.data.get("author"), ghost_user)
         if error:
             return self.error_response(error)
         author.save()
 
         entry, error = deserialize_entry(request.data)
-
         if error:
             return self.error_response(error)
         entry.save()
 
         comments, error = deserialize_comments(request.data.get("comments"))
-
         if error:
             return self.error_response(error)
         for comment in comments:
             comment.save()
 
         likes, error = deserialize_likes(request.data.get("likes"))
-
         if error:
             return self.error_response(error)
         for like in likes:
             like.save()
 
-        print(request.data.get("comments"))
         for com in request.data.get("comments").get("src"):
             comment_likes, error = deserialize_comment_likes(com.get("src"))
-
             if error:
                 return self.error_response(error)
-
             for comment_like in comment_likes:
                 comment_like.save()
 
         return Response(status=status.HTTP_200_OK)
 
     def post_follow(self, request, author):
-        actor, err = deserialize_author(request.data.get("actor"), 
-                                        request.user)
+        ghost_user = self._get_ghost_user(request)
+
+        actor, err = deserialize_author(request.data.get("actor"), ghost_user)
         if err:
             return self.error_response(err)
         actor.save()
 
-        obj, err = deserialize_author(request.data.get("object"),
-                                      request.user)
+        obj, err = deserialize_author(request.data.get("object"), ghost_user)
         if err:
             return self.error_response(err)
         obj.save()
@@ -960,13 +963,21 @@ class InboxAPI(APIView):
         follow, err = deserialize_follow(request.data)
         if err:
             return self.error_response(err)
+
+        # If the follow is rejected/unfollowed, delete it instead of saving
+        if follow.status == "REJECTED":
+            from social.models import Follow
+            Follow.objects.filter(actor=follow.actor, target=follow.target).delete()
+            return Response(status=status.HTTP_200_OK)
+
         follow.save()
 
         return Response(status=status.HTTP_200_OK)
 
     def post_comment(self, request, author):
-        author, err = deserialize_author(request.data.get("author"), 
-                                         request.user)
+        ghost_user = self._get_ghost_user(request)
+
+        author, err = deserialize_author(request.data.get("author"), ghost_user)
         if err:
             return self.error_response(err)
         author.save()
@@ -979,9 +990,9 @@ class InboxAPI(APIView):
         return Response(status=status.HTTP_200_OK)
 
     def post_like(self, request, author):
-        author, err = deserialize_author(request.data.get("author"),
-                                         request.user)
+        ghost_user = self._get_ghost_user(request)
 
+        author, err = deserialize_author(request.data.get("author"), ghost_user)
         if err:
             return self.error_response(err)
         author.save()
@@ -994,8 +1005,6 @@ class InboxAPI(APIView):
         return Response(status=status.HTTP_200_OK)
 
     def post(self, request, author_serial):
-        # Validate incoming request is from a trusted remote node OR a local
-        # authenticated session (e.g. the frontend during testing).
         from api.services import authenticate_remote_node
         if not request.user.is_authenticated and not authenticate_remote_node(request):
             return Response(
@@ -1014,7 +1023,7 @@ class InboxAPI(APIView):
             "entry": self.post_entry,
             "follow": self.post_follow,
             "comment": self.post_comment,
-            "like": self.post_like
+            "like": self.post_like,
         }
 
         if post_type in type_handlers:

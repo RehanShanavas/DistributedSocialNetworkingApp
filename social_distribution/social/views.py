@@ -46,7 +46,7 @@ def send_follow_request(request, author_serial):
         serialized_follow = FollowSerializer(follow)
         try:
             send_post_request(
-                target.fqid.rstrip("/") + "/inbox",
+                target.fqid.rstrip("/") + "/inbox/",
                 serialized_follow.data,
             )
         except Exception as exc:
@@ -75,7 +75,7 @@ def approve_follow(request, follow_id):
         serialized_follow = FollowSerializer(follow)
         try:
             send_post_request(
-                follow.actor.fqid.rstrip("/") + "/inbox",
+                follow.actor.fqid.rstrip("/") + "/inbox/",
                 serialized_follow.data,
             )
         except Exception as exc:
@@ -105,7 +105,7 @@ def reject_follow(request, follow_id):
         serialized_follow = FollowSerializer(follow)
         try:
             send_post_request(
-                follow.actor.fqid.rstrip("/") + "/inbox",
+                follow.actor.fqid.rstrip("/") + "/inbox/",
                 serialized_follow.data,
             )
         except Exception as exc:
@@ -118,12 +118,24 @@ def reject_follow(request, follow_id):
 
 @login_required
 def unfollow(request, author_serial):
-    """
-    Remove an existing (or pending) follow relationship between the logged-in
-    user and the target author.
-    """
     actor = Author.objects.get(user=request.user)
     target = get_object_or_404(Author, serial=author_serial)
+
+    follow = Follow.objects.filter(actor=actor, target=target).first()
+
+    if follow and target.is_remote:
+        from api.serializers import FollowSerializer
+        from api.services import send_post_request
+        follow.status = "REJECTED"
+        print(f"unfollow: sending REJECTED to {target.fqid.rstrip('/') + '/inbox/'}")
+        try:
+            resp = send_post_request(
+                target.fqid.rstrip("/") + "/inbox/",
+                FollowSerializer(follow).data,
+            )
+            print(f"unfollow: response {resp.status_code}")
+        except Exception as exc:
+            print(f"unfollow: failed to notify remote node: {exc}")
 
     Follow.objects.filter(actor=actor, target=target).delete()
 
@@ -149,14 +161,6 @@ def cancel_request(request, author_serial):
 
 @login_required
 def toggle_follow(request, author_serial):
-    """
-    Toggle follow status between the logged-in user and the target author.
-
-    - ACCEPTED / PENDING → delete the follow (unfollow / cancel)
-    - REJECTED / no relationship → create a new PENDING follow request
-
-    Returns JSON so the frontend can update the button without a page reload.
-    """
     actor = Author.objects.get(user=request.user)
     target = get_object_or_404(Author, serial=author_serial)
 
@@ -164,6 +168,18 @@ def toggle_follow(request, author_serial):
 
     if follow:
         if follow.status in ("ACCEPTED", "PENDING"):
+            # Notify remote node before deleting
+            if target.is_remote:
+                from api.serializers import FollowSerializer
+                from api.services import send_post_request
+                follow.status = "REJECTED"
+                try:
+                    send_post_request(
+                        target.fqid.rstrip("/") + "/inbox/",
+                        FollowSerializer(follow).data,
+                    )
+                except Exception as exc:
+                    print(f"toggle_follow: failed to notify remote node: {exc}")
             follow.delete()
             return JsonResponse({"status": "NONE"})
         elif follow.status == "REJECTED":
@@ -186,7 +202,7 @@ def _try_send_follow_remote(follow: Follow, target: Author) -> None:
     serialized = FollowSerializer(follow)
     try:
         send_post_request(
-            target.fqid.rstrip("/") + "/inbox",
+            target.fqid.rstrip("/") + "/inbox/",
             serialized.data,
         )
     except Exception as exc:
@@ -259,7 +275,7 @@ def follow_by_url(request):
         return redirect("search")
 
     raw_url = request.POST.get("author_url", "").strip()
-    print(raw_url)
+    print("RAW URL:",raw_url)
     if not raw_url:
         return redirect("search")
 
@@ -351,7 +367,7 @@ def follow_by_url(request):
 
     # Deliver to remote inbox.
     # author_url already ends with "/" so inbox_url = ".../authors/uuid/inbox"
-    inbox_url = author_url.rstrip("/") + "/inbox"
+    inbox_url = author_url.rstrip("/") + "/inbox/"
     delivery_error = None
     try:
         send_post_request(inbox_url, FollowSerializer(follow).data)

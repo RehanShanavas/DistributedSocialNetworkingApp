@@ -19,6 +19,8 @@ urlpatterns = [
          views.FollowersAPI.as_view(), name="remote_followers"),
     path("authors/<uuid:author_serial>/", 
          views.SingleAuthorLocalAPI.as_view(), name="single_authors_local"),
+    path("authors/<uuid:author_serial>/inbox/",
+         views.InboxAPI.as_view(), name="inbox"),
     path("authors/<path:fqid>",
          views.FQIDSingleAuthorAPI.as_view(), name="single_author_remote"),
     path("authors/<uuid:serial>/following", views.FollowingAPI.as_view(),
@@ -63,6 +65,5 @@ urlpatterns = [
     path("authors/<uuid:author_serial>/liked/<uuid:like_serial>", 
          views.LikeAPI.as_view(), name="get_like"),
     path("liked/<path:fqid>", views.FQIDLikeAPI.as_view(), name="get_like_by_fqid"),
-    path("authors/<uuid:author_serial>/inbox",
-         views.InboxAPI.as_view(), name="inbox")
+    
 ]

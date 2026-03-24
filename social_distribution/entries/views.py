@@ -247,7 +247,7 @@ def entry_like(request, serial):
             like_serializer = LikeSerializer(like)
             try:
                 send_post_request(
-                    entry.author.fqid.rstrip("/") + "/inbox",
+                    entry.author.fqid.rstrip("/") + "/inbox/",
                     like_serializer.data,
                 )
             except Exception as exc:
@@ -279,7 +279,7 @@ def comment_like(request, serial):
             like_serializer = CommentLikeSerializer(like)
             try:
                 send_post_request(
-                    comment.entry.author.fqid.rstrip("/") + "/inbox",
+                    comment.entry.author.fqid.rstrip("/") + "/inbox/",
                     like_serializer.data,
                 )
             except Exception as exc:
@@ -314,7 +314,7 @@ def entry_comment(request, serial):
                 if comment_serializer.is_valid():
                     try:
                         send_post_request(
-                            entry.author.fqid.rstrip("/") + "/inbox",
+                            entry.author.fqid.rstrip("/") + "/inbox/",
                             comment_serializer.data,
                         )
                     except Exception as exc:

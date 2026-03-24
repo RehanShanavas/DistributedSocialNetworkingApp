@@ -38,10 +38,11 @@ from .serializers import (
 def get_auth_for_url(url: str) -> HTTPBasicAuth | None:
     nodes = RemoteNode.objects.filter(is_enabled=True)
     print(f"[get_auth_for_url] Looking for auth for URL: {url}")
-    print(f"[get_auth_for_url] Enabled nodes: {[(n.url, n.username) for n in nodes]}")
+
+    url = url.rstrip("/")
     for node in nodes:
-        node_url = node.url if node.url.endswith("/") else node.url + "/"
-        if url.startswith(node_url) or url.startswith(node.url):
+        node_url = node.url.rstrip("/")
+        if url.startswith(node_url):
             print(f"[get_auth_for_url] Matched node {node.url} -> username={node.username}")
             return HTTPBasicAuth(node.username, node.password)
     print(f"[get_auth_for_url] No matching node found — sending with NO auth")
@@ -50,8 +51,11 @@ def get_auth_for_url(url: str) -> HTTPBasicAuth | None:
 
 
 def send_post_request(url: str, data: dict) -> requests.Response:
+    if not url.endswith("/"):
+        url = url + "/"
     auth = get_auth_for_url(url)
     print(f"[send_post_request] POST {url} | auth={'None' if auth is None else auth.username}")
+    print("DATA : : : :",data)
     resp = requests.post(url, json=data, auth=auth, timeout=10)
     print(f"[send_post_request] Response: {resp.status_code}")
     resp.raise_for_status()
@@ -85,8 +89,12 @@ def authenticate_remote_node(request) -> bool:
     print(f"[authenticate_remote_node] header={auth_header!r}")
     if not auth_header.startswith("Basic "):
         return False
+    
+    print("HAS AUTH")
     try:
         decoded = base64.b64decode(auth_header[6:]).decode("utf-8")
+        print("DECODED:")
+        print(decoded)
         username, password = decoded.split(":", 1)
     except Exception:
         return False

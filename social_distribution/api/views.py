@@ -963,6 +963,13 @@ class InboxAPI(APIView):
         follow, err = deserialize_follow(request.data)
         if err:
             return self.error_response(err)
+
+        # If the follow is rejected/unfollowed, delete it instead of saving
+        if follow.status == "REJECTED":
+            from social.models import Follow
+            Follow.objects.filter(actor=follow.actor, target=follow.target).delete()
+            return Response(status=status.HTTP_200_OK)
+
         follow.save()
 
         return Response(status=status.HTTP_200_OK)

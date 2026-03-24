@@ -122,16 +122,18 @@ def unfollow(request, author_serial):
     target = get_object_or_404(Author, serial=author_serial)
 
     follow = Follow.objects.filter(actor=actor, target=target).first()
-    
+
     if follow and target.is_remote:
         from api.serializers import FollowSerializer
         from api.services import send_post_request
         follow.status = "REJECTED"
+        print(f"unfollow: sending REJECTED to {target.fqid.rstrip('/') + '/inbox/'}")
         try:
-            send_post_request(
+            resp = send_post_request(
                 target.fqid.rstrip("/") + "/inbox/",
                 FollowSerializer(follow).data,
             )
+            print(f"unfollow: response {resp.status_code}")
         except Exception as exc:
             print(f"unfollow: failed to notify remote node: {exc}")
 

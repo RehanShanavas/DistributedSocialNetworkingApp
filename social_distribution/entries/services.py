@@ -155,10 +155,11 @@ def fanout_entry(entry: Entry) -> None:
 def _push_entry_to_authors(entry: Entry, authors) -> None:
     from api.services import make_entry_serializer, send_post_request
 
-    # author is the first arg — pass entry.author
     serializer = make_entry_serializer(entry.author, entry)
     if serializer is None or not serializer.is_valid():
         print(f"fanout_entry: serializer invalid for {entry.serial}")
+        if serializer is not None:
+            print(f"fanout_entry: serializer errors: {serializer.errors}")
         return
     data = serializer.data
     for author in authors:

@@ -63,6 +63,6 @@ urlpatterns = [
     path("authors/<uuid:author_serial>/liked/<uuid:like_serial>", 
          views.LikeAPI.as_view(), name="get_like"),
     path("liked/<path:fqid>", views.FQIDLikeAPI.as_view(), name="get_like_by_fqid"),
-    path("authors/<uuid:author_serial>/inbox",
+    path("authors/<uuid:author_serial>/inbox/",
          views.InboxAPI.as_view(), name="inbox")
 ]

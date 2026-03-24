@@ -162,7 +162,7 @@ def _push_entry_to_authors(entry: Entry, authors) -> None:
         return
     data = serializer.data
     for author in authors:
-        inbox_url = author.fqid.rstrip("/") + "/inbox"
+        inbox_url = author.fqid.rstrip("/") + "/inbox/"
         try:
             send_post_request(inbox_url, data)
         except Exception as exc:

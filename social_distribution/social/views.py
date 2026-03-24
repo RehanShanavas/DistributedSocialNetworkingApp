@@ -161,14 +161,6 @@ def cancel_request(request, author_serial):
 
 @login_required
 def toggle_follow(request, author_serial):
-    """
-    Toggle follow status between the logged-in user and the target author.
-
-    - ACCEPTED / PENDING → delete the follow (unfollow / cancel)
-    - REJECTED / no relationship → create a new PENDING follow request
-
-    Returns JSON so the frontend can update the button without a page reload.
-    """
     actor = Author.objects.get(user=request.user)
     target = get_object_or_404(Author, serial=author_serial)
 
@@ -176,6 +168,18 @@ def toggle_follow(request, author_serial):
 
     if follow:
         if follow.status in ("ACCEPTED", "PENDING"):
+            # Notify remote node before deleting
+            if target.is_remote:
+                from api.serializers import FollowSerializer
+                from api.services import send_post_request
+                follow.status = "REJECTED"
+                try:
+                    send_post_request(
+                        target.fqid.rstrip("/") + "/inbox/",
+                        FollowSerializer(follow).data,
+                    )
+                except Exception as exc:
+                    print(f"toggle_follow: failed to notify remote node: {exc}")
             follow.delete()
             return JsonResponse({"status": "NONE"})
         elif follow.status == "REJECTED":

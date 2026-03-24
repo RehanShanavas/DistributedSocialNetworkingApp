@@ -86,8 +86,12 @@ def authenticate_remote_node(request) -> bool:
     print(f"[authenticate_remote_node] header={auth_header!r}")
     if not auth_header.startswith("Basic "):
         return False
+    
+    print("HAS AUTH")
     try:
         decoded = base64.b64decode(auth_header[6:]).decode("utf-8")
+        print("DECODED:")
+        print(decoded)
         username, password = decoded.split(":", 1)
     except Exception:
         return False

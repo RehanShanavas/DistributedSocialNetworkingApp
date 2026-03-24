@@ -46,7 +46,7 @@ def send_follow_request(request, author_serial):
         serialized_follow = FollowSerializer(follow)
         try:
             send_post_request(
-                target.fqid.rstrip("/") + "/inbox",
+                target.fqid.rstrip("/") + "/inbox/",
                 serialized_follow.data,
             )
         except Exception as exc:
@@ -75,7 +75,7 @@ def approve_follow(request, follow_id):
         serialized_follow = FollowSerializer(follow)
         try:
             send_post_request(
-                follow.actor.fqid.rstrip("/") + "/inbox",
+                follow.actor.fqid.rstrip("/") + "/inbox/",
                 serialized_follow.data,
             )
         except Exception as exc:
@@ -105,7 +105,7 @@ def reject_follow(request, follow_id):
         serialized_follow = FollowSerializer(follow)
         try:
             send_post_request(
-                follow.actor.fqid.rstrip("/") + "/inbox",
+                follow.actor.fqid.rstrip("/") + "/inbox/",
                 serialized_follow.data,
             )
         except Exception as exc:
@@ -196,7 +196,7 @@ def _try_send_follow_remote(follow: Follow, target: Author) -> None:
     serialized = FollowSerializer(follow)
     try:
         send_post_request(
-            target.fqid.rstrip("/") + "/inbox",
+            target.fqid.rstrip("/") + "/inbox/",
             serialized.data,
         )
     except Exception as exc:
@@ -361,7 +361,7 @@ def follow_by_url(request):
 
     # Deliver to remote inbox.
     # author_url already ends with "/" so inbox_url = ".../authors/uuid/inbox"
-    inbox_url = author_url.rstrip("/") + "/inbox"
+    inbox_url = author_url.rstrip("/") + "/inbox/"
     delivery_error = None
     try:
         send_post_request(inbox_url, FollowSerializer(follow).data)

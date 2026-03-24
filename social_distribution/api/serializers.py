@@ -5,10 +5,6 @@ from social.models import Follow
 
 
 class AuthorSerializer(serializers.ModelSerializer):
-    # Serializes an Author model into API format.
-    # Includes author metadata such as FQID, GitHub, profile image,
-    # description, and display name.
-    # Adds a fixed "type" field for federation compatibility.
     type = serializers.CharField(default="author")
     host = serializers.SerializerMethodField()
     displayName = serializers.CharField(source="display_name")
@@ -16,8 +12,6 @@ class AuthorSerializer(serializers.ModelSerializer):
                                         required=False, 
                                         allow_blank=True)
     web = serializers.SerializerMethodField()
-    # Ideally we'd just change fqid to id
-    # id = serializers.CharField(source="fqid")
 
     def get_web(self, author):
         if (type(author) == dict):
@@ -33,6 +27,9 @@ class AuthorSerializer(serializers.ModelSerializer):
         model = Author
         fields = ["type", "web", "host", "fqid", "github", 
                   "profileImage", "description", "displayName"]
+        extra_kwargs = {
+            "fqid": {"validators": []}
+        }
 
 class LikeSerializer(serializers.ModelSerializer):
     # Serializes a Like object.

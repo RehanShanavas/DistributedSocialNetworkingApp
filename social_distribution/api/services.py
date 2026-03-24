@@ -55,6 +55,7 @@ def send_post_request(url: str, data: dict) -> requests.Response:
         url = url + "/"
     auth = get_auth_for_url(url)
     print(f"[send_post_request] POST {url} | auth={'None' if auth is None else auth.username}")
+    print("DATA : : : :",data)
     resp = requests.post(url, json=data, auth=auth, timeout=10)
     print(f"[send_post_request] Response: {resp.status_code}")
     resp.raise_for_status()

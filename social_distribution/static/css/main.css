@@ -1212,16 +1212,16 @@ button:active {
     text-decoration: underline;
 }
 
-.action-link .action-disable:visited {
+.action-link.action-disable:visited {
     color: #f59e0b;
 }
-.action-link .action-enable:visited {
+.action-link.action-enable:visited {
     color: var(--color-success);
 }
-.action-link .action-edit:visited {
+.action-link.action-edit:visited {
     color: var(--color-accent);
 }
-.action-link .action-delete:visited {
+.action-link.action-delete:visited {
     color: var(--color-danger);
 }
 

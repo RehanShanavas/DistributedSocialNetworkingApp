@@ -51,6 +51,8 @@ def get_auth_for_url(url: str) -> HTTPBasicAuth | None:
 
 
 def send_post_request(url: str, data: dict) -> requests.Response:
+    if not url.endswith("/"):
+        url = url + "/"
     auth = get_auth_for_url(url)
     print(f"[send_post_request] POST {url} | auth={'None' if auth is None else auth.username}")
     resp = requests.post(url, json=data, auth=auth, timeout=10)

@@ -1212,6 +1212,10 @@ button:active {
     text-decoration: underline;
 }
 
+.action-link:visited {
+    color: #f59e0b;
+}
+
 /* Colors */
 .action-disable { color: #f59e0b; }
 .action-enable  { color: var(--color-success); }

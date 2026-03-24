@@ -118,12 +118,22 @@ def reject_follow(request, follow_id):
 
 @login_required
 def unfollow(request, author_serial):
-    """
-    Remove an existing (or pending) follow relationship between the logged-in
-    user and the target author.
-    """
     actor = Author.objects.get(user=request.user)
     target = get_object_or_404(Author, serial=author_serial)
+
+    follow = Follow.objects.filter(actor=actor, target=target).first()
+    
+    if follow and target.is_remote:
+        from api.serializers import FollowSerializer
+        from api.services import send_post_request
+        follow.status = "REJECTED"
+        try:
+            send_post_request(
+                target.fqid.rstrip("/") + "/inbox/",
+                FollowSerializer(follow).data,
+            )
+        except Exception as exc:
+            print(f"unfollow: failed to notify remote node: {exc}")
 
     Follow.objects.filter(actor=actor, target=target).delete()
 

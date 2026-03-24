@@ -1005,7 +1005,7 @@ class InboxAPI(APIView):
         print("ALL AUTH KEYS:", {k: v for k, v in request.META.items() if 'AUTH' in k.upper() or 'FORWARD' in k.upper()})
 
         if not request.user.is_authenticated and not authenticate_remote_node(request):
-            print("NOT AUTHENTICCATED DEBUG")
+            print("NOT AUTHENTICATED DEBUG")
             return Response(
                 {"detail": "Invalid username/password."},
                 status=status.HTTP_401_UNAUTHORIZED,

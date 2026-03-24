@@ -109,8 +109,11 @@ class AuthorsAPI(APIView):
         if errors is not None:
             return Response(errors, status=status.HTTP_400_BAD_REQUEST)
 
-        pages = Paginator(Author.objects.order_by("id"), size)
-
+        search = request.query_params.get("search", "").strip()
+        qs = Author.objects.filter(is_remote=False).order_by("id")
+        if search:
+            qs = qs.filter(display_name__icontains=search)
+        pages = Paginator(qs, size)
         try:
             author_page = pages.get_page(page_num)
         except (PageNotAnInteger, EmptyPage):

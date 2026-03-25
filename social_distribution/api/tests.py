@@ -263,7 +263,7 @@ class FollowingRemoteAPITests(TestCase):
 
 
 # ===========================================================================
-# FollowersAPI  GET/PUT/DELETE /api/authors/<uuid>/followrs/<str:fqid>
+# FollowersAPI  GET/PUT/DELETE /api/authors/<uuid>/followers/<str:fqid>
 # ===========================================================================
 
 class FollowersAPITests(TestCase):

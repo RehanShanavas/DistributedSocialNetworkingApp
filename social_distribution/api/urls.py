@@ -13,7 +13,7 @@ urlpatterns = [
     path("authors/", views.AuthorsAPI.as_view(), name="authors"),
     path("authors/<uuid:author_serial>/following/<str:foreign_fqid>",
          views.FollowingRemoteAPI.as_view(), name="remote_following"),
-    path("authors/<uuid:author_serial>/followrs/<str:foreign_fqid>",
+    path("authors/<uuid:author_serial>/followers/<str:foreign_fqid>",
          views.FollowersAPI.as_view(), name="remote_followers"),
     path("authors/<uuid:author_serial>/",
          views.SingleAuthorLocalAPI.as_view(), name="single_authors_local"),

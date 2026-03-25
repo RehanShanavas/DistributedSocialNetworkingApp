@@ -90,6 +90,113 @@ def get_reject_payload(actor, follow):
     }
 
 
+def get_entry_payload(entry, default_data: dict, request=None) -> dict:
+    """
+    Return the inbox payload for an entry, adapted to the recipient node's format.
+
+    entry        = the Entry model instance being sent
+    default_data = the already-serialized dict your EntrySerializer produced
+    request      = optional Django request (used to build absolute image URLs)
+
+    Call this in _push_entry_to_authors instead of sending default_data directly:
+
+        payload = get_entry_payload(entry, data, request=None)
+        send_post_request(inbox_url, payload)
+    """
+    recipient_fqid = ""  # populated per-call; see _push_entry_to_authors usage note below
+
+    # Snow team expects a flat "post" object — no nested author object,
+    # snake_case content_type, and no likes/comments wrappers.
+    # Check the entry author's fqid or pass recipient_fqid from the call site.
+    author_fqid = entry.author.fqid if entry.author else ""
+
+    def _snow_payload():
+        images = default_data.get("images") or []
+        # If images are nested objects (e.g. from your serializer), flatten to URL strings
+        flat_images = []
+        for img in images:
+            if isinstance(img, str):
+                flat_images.append(img)
+            elif isinstance(img, dict):
+                flat_images.append(img.get("id") or img.get("url") or "")
+
+        return {
+            "type": "post",
+            "id": default_data.get("id", ""),
+            "title": default_data.get("title", ""),
+            "description": default_data.get("description", ""),
+            "content": default_data.get("content", ""),
+            # Snow uses snake_case; your serializer outputs "contentType"
+            "content_type": (
+                default_data.get("content_type")
+                or default_data.get("contentType")
+                or "text/plain"
+            ),
+            "published": str(default_data.get("published", "")),
+            "updated": str(default_data.get("updated", default_data.get("published", ""))),
+            "visibility": default_data.get("visibility", "PUBLIC"),
+            # Snow expects author as a flat FQID string, not a nested object
+            "author": (
+                author_fqid
+                if author_fqid
+                else (default_data.get("author") or "")
+            ),
+            "images": flat_images,
+        }
+
+    # We can't know the recipient fqid here without it being passed in,
+    # so expose a helper that _push_entry_to_authors can call per-recipient.
+    return _snow_payload  # returns the builder; see usage below
+
+
+def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dict:
+    """
+    Return the inbox payload for an entry adapted to a specific recipient node.
+
+    entry            = Entry model instance
+    default_data     = serialized dict from your EntrySerializer
+    recipient_fqid   = the inbox owner's fqid (used to detect which node format to use)
+
+    Usage in _push_entry_to_authors:
+
+        for author in authors:
+            inbox_url = author.fqid.rstrip("/") + "/inbox/"
+            payload = get_entry_payload_for(entry, data, author.fqid)
+            send_post_request(inbox_url, payload)
+    """
+    if "cmput404-snow" in recipient_fqid:
+        images = default_data.get("images") or []
+        flat_images = []
+        for img in images:
+            if isinstance(img, str):
+                flat_images.append(img)
+            elif isinstance(img, dict):
+                flat_images.append(img.get("id") or img.get("url") or "")
+
+        author_fqid = entry.author.fqid if entry.author else (default_data.get("author") or "")
+
+        return {
+            "type": "post",
+            "id": default_data.get("id", ""),
+            "title": default_data.get("title", ""),
+            "description": default_data.get("description", ""),
+            "content": default_data.get("content", ""),
+            "content_type": (
+                default_data.get("content_type")
+                or default_data.get("contentType")
+                or "text/plain"
+            ),
+            "published": str(default_data.get("published", "")),
+            "updated": str(default_data.get("updated", default_data.get("published", ""))),
+            "visibility": default_data.get("visibility", "PUBLIC"),
+            "author": author_fqid,
+            "images": flat_images,
+        }
+
+    # Default: send your serializer's output as-is
+    return default_data
+
+
 def should_send_notification(actor_fqid, notification_type):
     """
     Returns True if we should send this notification type to the given node.

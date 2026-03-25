@@ -154,6 +154,7 @@ def fanout_entry(entry: Entry) -> None:
 
 def _push_entry_to_authors(entry: Entry, authors) -> None:
     from api.services import make_entry_serializer, send_post_request
+    from api.node_adapters import get_entry_payload_for
 
     serializer = make_entry_serializer(entry.author, entry)
     if serializer is None or not serializer.is_valid():
@@ -161,11 +162,15 @@ def _push_entry_to_authors(entry: Entry, authors) -> None:
         if serializer is not None:
             print(f"fanout_entry: serializer errors: {serializer.errors}")
         return
+
     data = serializer.data
+
     for author in authors:
         inbox_url = author.fqid.rstrip("/") + "/inbox/"
+        # Adapt the payload to whatever format this recipient node expects
+        payload = get_entry_payload_for(entry, data, author.fqid)
         try:
-            send_post_request(inbox_url, data)
+            send_post_request(inbox_url, payload)
         except Exception as exc:
             print(f"fanout_entry: failed to push to {inbox_url}: {exc}")
 

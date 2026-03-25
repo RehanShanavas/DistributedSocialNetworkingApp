@@ -331,10 +331,10 @@ def follow_by_url(request):
     existing = Author.objects.filter(fqid=author_url).first()
     if existing:
         # Update display info in case it changed
-        existing.display_name = data.get("displayName", existing.display_name)
-        existing.github = data.get("github", existing.github)
-        existing.profile_image = data.get("profileImage", existing.profile_image)
-        existing.description = data.get("description", existing.description)
+        existing.display_name = data.get("displayName") or existing.display_name
+        existing.github = data.get("github") or ""
+        existing.profile_image = data.get("profileImage") or ""
+        existing.description = data.get("description") or ""
         existing.is_remote = True
         existing.save()
         remote = existing
@@ -346,10 +346,10 @@ def follow_by_url(request):
         )
         remote = Author(
             user=ghost_user,
-            display_name=data.get("displayName", "Remote Author"),
-            github=data.get("github", ""),
-            profile_image=data.get("profileImage", ""),
-            description=data.get("description", ""),
+            display_name=data.get("displayName") or "Remote Author",
+            github=data.get("github") or "",
+            profile_image=data.get("profileImage") or "",
+            description=data.get("description") or "",
             is_remote=True,
             fqid=author_url,
         )

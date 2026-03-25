@@ -72,14 +72,21 @@ def approve_follow(request, follow_id):
     follow.save()
 
     if follow.actor.is_remote:
-        serialized_follow = FollowSerializer(follow)
+        payload = {
+            "type": "Accept",
+            "actor": follow.target.fqid,
+            "object": {
+                "type": "Follow",
+                "actor": follow.actor.fqid,
+                "object": follow.target.fqid,
+            }
+        }
         try:
             send_post_request(
                 follow.actor.fqid.rstrip("/") + "/inbox/",
-                serialized_follow.data,
+                payload,
             )
         except Exception as exc:
-            # Roll back status so the admin can retry
             follow.status = "PENDING"
             follow.save()
             print(f"approve_follow: failed to notify remote actor: {exc}")
@@ -102,11 +109,19 @@ def reject_follow(request, follow_id):
     follow.save()
 
     if follow.actor.is_remote:
-        serialized_follow = FollowSerializer(follow)
+        payload = {
+            "type": "Reject",
+            "actor": follow.target.fqid,
+            "object": {
+                "type": "Follow",
+                "actor": follow.actor.fqid,
+                "object": follow.target.fqid,
+            }
+        }
         try:
             send_post_request(
                 follow.actor.fqid.rstrip("/") + "/inbox/",
-                serialized_follow.data,
+                payload,
             )
         except Exception as exc:
             follow.status = "PENDING"
@@ -124,14 +139,19 @@ def unfollow(request, author_serial):
     follow = Follow.objects.filter(actor=actor, target=target).first()
 
     if follow and target.is_remote:
-        from api.serializers import FollowSerializer
-        from api.services import send_post_request
-        follow.status = "REJECTED"
-        print(f"unfollow: sending REJECTED to {target.fqid.rstrip('/') + '/inbox/'}")
+        payload = {
+            "type": "Reject",
+            "actor": actor.fqid,
+            "object": {
+                "type": "Follow",
+                "actor": actor.fqid,
+                "object": target.fqid,
+            }
+        }
         try:
             resp = send_post_request(
                 target.fqid.rstrip("/") + "/inbox/",
-                FollowSerializer(follow).data,
+                payload,
             )
             print(f"unfollow: response {resp.status_code}")
         except Exception as exc:
@@ -170,13 +190,19 @@ def toggle_follow(request, author_serial):
         if follow.status in ("ACCEPTED", "PENDING"):
             # Notify remote node before deleting
             if target.is_remote:
-                from api.serializers import FollowSerializer
-                from api.services import send_post_request
-                follow.status = "REJECTED"
+                payload = {
+                    "type": "Reject",
+                    "actor": actor.fqid,
+                    "object": {
+                        "type": "Follow",
+                        "actor": actor.fqid,
+                        "object": target.fqid,
+                    }
+                }
                 try:
                     send_post_request(
                         target.fqid.rstrip("/") + "/inbox/",
-                        FollowSerializer(follow).data,
+                        payload,
                     )
                 except Exception as exc:
                     print(f"toggle_follow: failed to notify remote node: {exc}")

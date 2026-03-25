@@ -948,29 +948,61 @@ class InboxAPI(APIView):
         return Response(status=status.HTTP_200_OK)
 
     def post_follow(self, request, author):
-        ghost_user = self._get_ghost_user(request)
+        from social.models import Follow
 
-        actor, err = deserialize_author(request.data.get("actor"), ghost_user)
-        if err:
-            return self.error_response(err)
-        actor.save()
+        actor_fqid = request.data.get("actor")
+        object_fqid = request.data.get("object")
 
-        obj, err = deserialize_author(request.data.get("object"), ghost_user)
-        if err:
-            return self.error_response(err)
-        obj.save()
+        if not actor_fqid or not object_fqid:
+            return self.error_response("Missing actor or object")
 
-        follow, err = deserialize_follow(request.data)
-        if err:
-            return self.error_response(err)
+        # Get or create actor
+        try:
+            actor = Author.objects.get(fqid=actor_fqid)
+        except Author.DoesNotExist:
+            ghost_user = self._get_ghost_user(request)
+            actor = Author(
+                user=ghost_user,
+                display_name="Remote Author",
+                fqid=actor_fqid,
+                is_remote=True,
+                github="",
+                profile_image="",
+                description="",
+            )
+            actor.save()
 
-        # If the follow is rejected/unfollowed, delete it instead of saving
-        if follow.status == "REJECTED":
-            from social.models import Follow
-            Follow.objects.filter(actor=follow.actor, target=follow.target).delete()
+        # Get or create target
+        try:
+            obj = Author.objects.get(fqid=object_fqid)
+        except Author.DoesNotExist:
+            ghost_user = self._get_ghost_user(request)
+            obj = Author(
+                user=ghost_user,
+                display_name="Remote Author",
+                fqid=object_fqid,
+                is_remote=True,
+                github="",
+                profile_image="",
+                description="",
+            )
+            obj.save()
+
+        # Handle unfollow — type "Reject" means delete the follow
+        activity_type = request.data.get("type", "")
+        if activity_type == "Reject":
+            Follow.objects.filter(actor=actor, target=obj).delete()
             return Response(status=status.HTTP_200_OK)
 
-        follow.save()
+        # Create or update follow
+        follow, created = Follow.objects.get_or_create(
+            actor=actor,
+            target=obj,
+            defaults={"status": "PENDING"},
+        )
+        if not created:
+            follow.status = "PENDING"
+            follow.save()
 
         return Response(status=status.HTTP_200_OK)
 

@@ -385,37 +385,29 @@ def deserialize_comments(comments_json):
 
 
 def deserialize_follow(follow_json):
-    # Deserialize a Follow JSON API Object into a Follow model.
-    # Requires both authors to already be in the DB.
-    # Does NOT save (except for status updates on existing follows).
-    # Returns (follow, errors).
-    data_names = {
-        "status": ["state"],
-    }
+    actor_fqid = follow_json.get("actor")
+    object_fqid = follow_json.get("object")
 
-    follow, errors = deserialize_json(Follow(), data_names, follow_json)
+    if not actor_fqid or not object_fqid:
+        return None, "Missing actor or object in follow"
 
-    if errors:
-        return None, errors
-
-    fqid = get_fqid_from_json(follow_json.get("actor"))
     try:
-        follow.actor = Author.objects.get(fqid=fqid)
+        actor = Author.objects.get(fqid=actor_fqid)
     except Author.DoesNotExist:
-        return None, f"Follow Actor {fqid} DNE yet."
+        return None, f"Follow Actor {actor_fqid} DNE yet."
 
-    fqid = get_fqid_from_json(follow_json.get("object"))
     try:
-        follow.target = Author.objects.get(fqid=fqid)
+        target = Author.objects.get(fqid=object_fqid)
     except Author.DoesNotExist:
-        return None, f"Follow Target {fqid} DNE yet."
+        return None, f"Follow Target {object_fqid} DNE yet."
 
-    if Follow.objects.filter(actor=follow.actor, target=follow.target).exists():
-        updated_follow = Follow.objects.get(actor=follow.actor, target=follow.target)
-        updated_follow.status = follow.status
+    if Follow.objects.filter(actor=actor, target=target).exists():
+        updated_follow = Follow.objects.get(actor=actor, target=target)
+        updated_follow.status = "PENDING"
         updated_follow.save()
         return updated_follow, ""
 
+    follow = Follow(actor=actor, target=target, status="PENDING")
     return follow, ""
 
 

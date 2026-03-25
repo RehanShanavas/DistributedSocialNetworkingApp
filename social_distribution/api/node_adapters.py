@@ -63,7 +63,7 @@ def get_reject_payload(actor, follow):
     # Snow team
     if "cmput404-snow" in target_fqid:
         return {
-            "type": "followreject",
+            "type": "followdeny",
             "actor": actor.fqid.rstrip("/"),
             "object": target_fqid.rstrip("/"),
         }

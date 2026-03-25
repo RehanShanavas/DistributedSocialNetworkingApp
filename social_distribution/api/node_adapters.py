@@ -70,10 +70,8 @@ def get_reject_payload(actor, follow):
     if "cmput404-snow" in follow_actor_fqid or "cmput404-snow" in follow_target_fqid:
         return {
             "type": "followdeny",
-            "actor": actor.fqid.rstrip("/"),
-            # object is always the original requester so the remote node
-            # knows whose follow request is being denied/cancelled
-            "object": follow_actor_fqid.rstrip("/"),
+            "actor": follow_actor_fqid.rstrip("/"),   # Snow — who sent the follow
+            "object": follow_target_fqid.rstrip("/"),
         }
 
     # Default ActivityPub-style Reject:

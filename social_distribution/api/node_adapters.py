@@ -53,28 +53,29 @@ def get_accept_payload(target_author, follow):
     }
 
 
-def get_reject_payload(target_author, follow):
+def get_reject_payload(actor, follow):
     """
-    Build a reject payload based on the actor's node format.
+    actor = the author sending the reject/unfollow
+    follow = the Follow object
     """
-    actor_fqid = follow.actor.fqid
+    target_fqid = follow.target.fqid
 
-    # Snow team expects "followreject" type
-    if "cmput404-snow" in actor_fqid:
+    # Snow team
+    if "cmput404-snow" in target_fqid:
         return {
             "type": "followreject",
-            "actor": actor_fqid.rstrip("/"),
-            "object": target_author.fqid.rstrip("/"),
+            "actor": actor.fqid.rstrip("/"),
+            "object": target_fqid.rstrip("/"),
         }
 
     # Default format
     return {
         "type": "Reject",
-        "actor": target_author.fqid,
+        "actor": actor.fqid,
         "object": {
             "type": "Follow",
-            "actor": actor_fqid,
-            "object": target_author.fqid,
+            "actor": actor.fqid,
+            "object": target_fqid,
         }
     }
 

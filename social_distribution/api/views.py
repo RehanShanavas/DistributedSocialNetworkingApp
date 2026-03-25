@@ -1063,3 +1063,46 @@ class InboxAPI(APIView):
 
         return Response(f"Unrecognized inbox item type {post_type}",
                         status=status.HTTP_400_BAD_REQUEST)
+        
+    
+    def post_accept(self, request, author):
+        from social.models import Follow
+        object_data = request.data.get("object", {})
+        actor_fqid = object_data.get("actor")
+        object_fqid = object_data.get("object")
+
+        if not actor_fqid or not object_fqid:
+            return self.error_response("Missing actor or object in Accept")
+
+        try:
+            actor = Author.objects.get(fqid=actor_fqid)
+            target = Author.objects.get(fqid=object_fqid)
+        except Author.DoesNotExist:
+            return self.error_response("Author not found")
+
+        follow = Follow.objects.filter(actor=actor, target=target).first()
+        if follow:
+            follow.status = "ACCEPTED"
+            follow.save()
+
+        return Response(status=status.HTTP_200_OK)
+
+
+    def post_reject(self, request, author):
+        from social.models import Follow
+        object_data = request.data.get("object", {})
+        actor_fqid = object_data.get("actor")
+        object_fqid = object_data.get("object")
+
+        if not actor_fqid or not object_fqid:
+            return self.error_response("Missing actor or object in Reject")
+
+        try:
+            actor = Author.objects.get(fqid=actor_fqid)
+            target = Author.objects.get(fqid=object_fqid)
+        except Author.DoesNotExist:
+            return self.error_response("Author not found")
+
+        Follow.objects.filter(actor=actor, target=target).delete()
+
+        return Response(status=status.HTTP_200_OK)

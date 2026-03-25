@@ -112,7 +112,7 @@ def get_entry_payload(entry, default_data: dict, request=None) -> dict:
 
     def _snow_payload():
         images = default_data.get("images") or []
-        # If images are nested objects (e.g. from your serializer), flatten to URL strings
+        # If images are nested objects, flatten to URL strings
         flat_images = []
         for img in images:
             if isinstance(img, str):
@@ -126,7 +126,7 @@ def get_entry_payload(entry, default_data: dict, request=None) -> dict:
             "title": default_data.get("title", ""),
             "description": default_data.get("description", ""),
             "content": default_data.get("content", ""),
-            # Snow uses snake_case; your serializer outputs "contentType"
+            # Snow uses snake_case;
             "content_type": (
                 default_data.get("content_type")
                 or default_data.get("contentType")
@@ -165,35 +165,32 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
             send_post_request(inbox_url, payload)
     """
     if "cmput404-snow" in recipient_fqid:
-        images = default_data.get("images") or []
-        flat_images = []
-        for img in images:
-            if isinstance(img, str):
-                flat_images.append(img)
-            elif isinstance(img, dict):
-                flat_images.append(img.get("id") or img.get("url") or "")
-
+        # Snow's inbox expects a "create" activity wrapper (lowercase type),
+        # with the entry nested under "object.content", matching their own
+        # outgoing payload format in views.py create_entry().
         author_fqid = entry.author.fqid if entry.author else (default_data.get("author") or "")
-
+        content_type = (
+            default_data.get("content_type")
+            or default_data.get("contentType")
+            or "text/plain"
+        )
         return {
-            "type": "post",
-            "id": default_data.get("id", ""),
-            "title": default_data.get("title", ""),
-            "description": default_data.get("description", ""),
-            "content": default_data.get("content", ""),
-            "content_type": (
-                default_data.get("content_type")
-                or default_data.get("contentType")
-                or "text/plain"
-            ),
-            "published": str(default_data.get("published", "")),
-            "updated": str(default_data.get("updated", default_data.get("published", ""))),
-            "visibility": default_data.get("visibility", "PUBLIC"),
-            "author": author_fqid,
-            "images": flat_images,
+            "type": "create",
+            "actor": author_fqid,
+            "object": {
+                "id": default_data.get("id", ""),
+                "content": {
+                    "title": default_data.get("title", ""),
+                    "description": default_data.get("description", "") or "",
+                    "content": default_data.get("content", ""),
+                    "content_type": content_type,
+                    "visibility": default_data.get("visibility", "PUBLIC"),
+                },
+            },
+            "summary": f"{entry.author.display_name} created a post",
         }
 
-    # Default: send your serializer's output as-is
+    # Default: send serializer's output as-is
     return default_data
 
 

@@ -56,15 +56,8 @@ def approve_follow(request, follow_id):
     follow.save()
 
     if follow.actor.is_remote:
-        payload = {
-            "type": "Accept",
-            "actor": follow.target.fqid,
-            "object": {
-                "type": "Follow",
-                "actor": follow.actor.fqid,
-                "object": follow.target.fqid,
-            }
-        }
+        from api.node_adapters import get_accept_payload
+        payload = get_accept_payload(follow.target, follow)
         try:
             send_post_request(
                 follow.actor.fqid.rstrip("/") + "/inbox/",
@@ -89,15 +82,8 @@ def reject_follow(request, follow_id):
     follow.save()
 
     if follow.actor.is_remote:
-        payload = {
-            "type": "Reject",
-            "actor": follow.target.fqid,
-            "object": {
-                "type": "Follow",
-                "actor": follow.actor.fqid,
-                "object": follow.target.fqid,
-            }
-        }
+        from api.node_adapters import get_reject_payload
+        payload = get_reject_payload(follow.target, follow)
         try:
             send_post_request(
                 follow.actor.fqid.rstrip("/") + "/inbox/",
@@ -119,15 +105,8 @@ def unfollow(request, author_serial):
     follow = Follow.objects.filter(actor=actor, target=target).first()
 
     if follow and target.is_remote:
-        payload = {
-            "type": "Reject",
-            "actor": actor.fqid,
-            "object": {
-                "type": "Follow",
-                "actor": actor.fqid,
-                "object": target.fqid,
-            }
-        }
+        from api.node_adapters import get_reject_payload
+        payload = get_reject_payload(actor, follow)
         try:
             resp = send_post_request(
                 target.fqid.rstrip("/") + "/inbox/",
@@ -166,15 +145,8 @@ def toggle_follow(request, author_serial):
     if follow:
         if follow.status in ("ACCEPTED", "PENDING"):
             if target.is_remote:
-                payload = {
-                    "type": "Reject",
-                    "actor": actor.fqid,
-                    "object": {
-                        "type": "Follow",
-                        "actor": actor.fqid,
-                        "object": target.fqid,
-                    }
-                }
+                from api.node_adapters import get_reject_payload
+                payload = get_reject_payload(actor, follow)
                 try:
                     send_post_request(
                         target.fqid.rstrip("/") + "/inbox/",

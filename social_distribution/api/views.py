@@ -1049,7 +1049,7 @@ class InboxAPI(APIView):
         if "type" not in request.data:
             return Response(status=status.HTTP_400_BAD_REQUEST)
 
-        post_type = request.data.get("type")
+        post_type = request.data.get("type", "").lower()
 
         type_handlers = {
             "entry": self.post_entry,

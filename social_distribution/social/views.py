@@ -5,7 +5,6 @@ from django.contrib.auth.models import User
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
-from api.serializers import FollowSerializer
 from api.services import send_get_request, send_post_request
 from authors.models import Author
 
@@ -18,14 +17,6 @@ from .models import Follow
 
 @login_required
 def send_follow_request(request, author_serial):
-    """
-    Send a follow request from the logged-in user to another author.
-
-    - If no relationship exists, creates a new PENDING follow.
-    - If one already exists, resets it to PENDING.
-    - Always attempts to deliver the follow to a remote node if the target
-      author lives on one.
-    """
     actor = Author.objects.get(user=request.user)
     target = get_object_or_404(Author, serial=author_serial)
 
@@ -41,13 +32,12 @@ def send_follow_request(request, author_serial):
         follow.status = "PENDING"
         follow.save()
 
-    # Always send remotely regardless of whether it was newly created.
     if target.is_remote:
-        serialized_follow = FollowSerializer(follow)
+        from api.node_adapters import get_follow_payload
         try:
             send_post_request(
                 target.fqid.rstrip("/") + "/inbox/",
-                serialized_follow.data,
+                get_follow_payload(actor, target),
             )
         except Exception as exc:
             print(f"send_follow_request: failed to deliver to remote inbox: {exc}")
@@ -57,12 +47,6 @@ def send_follow_request(request, author_serial):
 
 @login_required
 def approve_follow(request, follow_id):
-    """
-    Approve a pending follow request.
-    Only the target (receiver) of the request may approve it.
-    If the requesting author is remote, sends an acceptance notification to
-    their inbox so their node can update the follow state.
-    """
     follow = get_object_or_404(Follow, id=follow_id)
 
     if follow.target.user != request.user:
@@ -96,10 +80,6 @@ def approve_follow(request, follow_id):
 
 @login_required
 def reject_follow(request, follow_id):
-    """
-    Reject a pending follow request.
-    Only the target (receiver) of the request may reject it.
-    """
     follow = get_object_or_404(Follow, id=follow_id)
 
     if follow.target.user != request.user:
@@ -164,9 +144,6 @@ def unfollow(request, author_serial):
 
 @login_required
 def cancel_request(request, author_serial):
-    """
-    Cancel a PENDING follow request that the logged-in user sent.
-    """
     actor = Author.objects.get(user=request.user)
     target = get_object_or_404(Author, serial=author_serial)
 
@@ -188,7 +165,6 @@ def toggle_follow(request, author_serial):
 
     if follow:
         if follow.status in ("ACCEPTED", "PENDING"):
-            # Notify remote node before deleting
             if target.is_remote:
                 payload = {
                     "type": "Reject",
@@ -222,14 +198,13 @@ def toggle_follow(request, author_serial):
 
 
 def _try_send_follow_remote(follow: Follow, target: Author) -> None:
-    """Send a follow object to the target's remote inbox (best-effort)."""
     if not target.is_remote:
         return
-    serialized = FollowSerializer(follow)
+    from api.node_adapters import get_follow_payload
     try:
         send_post_request(
             target.fqid.rstrip("/") + "/inbox/",
-            serialized.data,
+            get_follow_payload(follow.actor, target),
         )
     except Exception as exc:
         print(f"_try_send_follow_remote: failed for {target.fqid}: {exc}")
@@ -241,7 +216,6 @@ def _try_send_follow_remote(follow: Follow, target: Author) -> None:
 
 @login_required
 def follow_requests_view(request):
-    """Display all PENDING follow requests for the logged-in author."""
     me = Author.objects.get(user=request.user)
     pending = Follow.objects.filter(
         target=me, status="PENDING"
@@ -251,7 +225,6 @@ def follow_requests_view(request):
 
 @login_required
 def followers_view(request):
-    """Display all authors who are following the logged-in author (ACCEPTED only)."""
     me = Author.objects.get(user=request.user)
     followers = Follow.objects.filter(
         target=me, status="ACCEPTED"
@@ -261,7 +234,6 @@ def followers_view(request):
 
 @login_required
 def following_view(request):
-    """Display all authors the logged-in author is following (ACCEPTED only)."""
     me = Author.objects.get(user=request.user)
     following = Follow.objects.filter(
         actor=me, status="ACCEPTED"
@@ -271,7 +243,6 @@ def following_view(request):
 
 @login_required
 def friends_view(request):
-    """Display all mutual followers (friends) of the logged-in author."""
     me = Author.objects.get(user=request.user)
     following_me_ids = Follow.objects.filter(
         target=me, status="ACCEPTED"
@@ -288,31 +259,19 @@ def friends_view(request):
 
 @login_required
 def follow_by_url(request):
-    """
-    Allow a user to follow a remote author by entering their full API URL.
-
-    Steps:
-    1. Fetch the remote author's profile JSON from their URL.
-    2. Create a local Author stub for them if one doesn't exist.
-    3. Create a PENDING Follow and POST it to the remote inbox.
-    4. Redirect back to search with a success or error message.
-    """
     if request.method != "POST":
         return redirect("search")
 
     raw_url = request.POST.get("author_url", "").strip()
-    print("RAW URL:",raw_url)
+    print("RAW URL:", raw_url)
     if not raw_url:
         return redirect("search")
 
-    # Normalise: ensure trailing slash and always use https
-    # (http fqids from remote nodes cause SSL redirect failures on Heroku)
     author_url = raw_url.rstrip("/") + "/"
     author_url = author_url.replace("http://", "https://")
 
     actor = Author.objects.get(user=request.user)
 
-    # Don't follow yourself
     if actor.fqid == author_url:
         return render(request, "main/search.html", {
             "follow_error": "You cannot follow yourself.",
@@ -320,13 +279,10 @@ def follow_by_url(request):
             "users": [],
         })
 
-    # Fetch the remote author profile.
-    # Try unauthenticated first (public endpoint on most nodes).
-    # Fall back to node-to-node Basic Auth if that fails (some nodes require it).
     import requests as _requests
     data = None
     for use_auth in (False, True):
-        print(author_url,use_auth)
+        print(author_url, use_auth)
         try:
             if use_auth:
                 resp = send_get_request(author_url)
@@ -350,13 +306,8 @@ def follow_by_url(request):
             "users": [],
         })
 
-    # Create or update the local stub for this remote author.
-    # We always need a local Author record to create a Follow relationship.
-    # The fqid here comes from the real remote node so it will have the
-    # correct Heroku URL, never localhost.
     existing = Author.objects.filter(fqid=author_url).first()
     if existing:
-        # Update display info in case it changed
         existing.display_name = data.get("displayName") or existing.display_name
         existing.github = data.get("github") or ""
         existing.profile_image = data.get("profileImage") or ""
@@ -381,7 +332,6 @@ def follow_by_url(request):
         )
         remote.save()
 
-    # Create or reset the follow
     follow, created = Follow.objects.get_or_create(
         actor=actor,
         target=remote,
@@ -391,12 +341,12 @@ def follow_by_url(request):
         follow.status = "PENDING"
         follow.save()
 
-    # Deliver to remote inbox.
-    # author_url already ends with "/" so inbox_url = ".../authors/uuid/inbox"
     inbox_url = author_url.rstrip("/") + "/inbox/"
     delivery_error = None
+    from api.node_adapters import get_follow_payload
+    payload = get_follow_payload(actor, remote)
     try:
-        send_post_request(inbox_url, FollowSerializer(follow).data)
+        send_post_request(inbox_url, payload)
     except Exception as exc:
         delivery_error = str(exc)
         print(f"follow_by_url: inbox delivery failed to {inbox_url}: {exc}")

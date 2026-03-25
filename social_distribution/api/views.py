@@ -1046,21 +1046,27 @@ class InboxAPI(APIView):
 
         author = get_object_or_404(Author, serial=author_serial)
 
+        print(f"[InboxAPI] data={request.data}")
+
         if "type" not in request.data:
             return Response(status=status.HTTP_400_BAD_REQUEST)
 
         post_type = request.data.get("type", "").lower()
+        print(f"[InboxAPI] post_type={post_type!r}")
 
         type_handlers = {
             "entry": self.post_entry,
             "follow": self.post_follow,
             "comment": self.post_comment,
             "like": self.post_like,
+            "accept": self.post_accept,
+            "reject": self.post_reject,
         }
 
         if post_type in type_handlers:
             return type_handlers[post_type](request, author)
 
+        print(f"[InboxAPI] unrecognized type: {post_type!r}")
         return Response(f"Unrecognized inbox item type {post_type}",
                         status=status.HTTP_400_BAD_REQUEST)
         

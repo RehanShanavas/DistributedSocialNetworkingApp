@@ -12,7 +12,7 @@ def get_follow_payload(actor, target):
             "object": target_fqid.rstrip("/"),
         }
 
-    # Default format 
+    # Default format
     from api.serializers import FollowSerializer
     from social.models import Follow
     follow = Follow.objects.filter(actor=actor, target=target).first()
@@ -55,27 +55,37 @@ def get_accept_payload(target_author, follow):
 
 def get_reject_payload(actor, follow):
     """
-    actor = the author sending the reject/unfollow
-    follow = the Follow object
-    """
-    target_fqid = follow.target.fqid
+    Build a reject/unfollow payload based on the target node's expected format.
 
-    # Snow team
-    if "cmput404-snow" in target_fqid:
+    actor  = the author sending the Reject or Unfollow
+               - for reject_follow:  this is follow.target (the person who received and is rejecting)
+               - for unfollow:       this is follow.actor  (the person who originally followed)
+    follow = the Follow object (actor=requester, target=recipient)
+    """
+    # Who originally sent the follow request, and who received it
+    follow_actor_fqid  = follow.actor.fqid   # the requester
+    follow_target_fqid = follow.target.fqid  # the recipient
+
+    # Snow team: check whichever side belongs to their node
+    if "cmput404-snow" in follow_actor_fqid or "cmput404-snow" in follow_target_fqid:
         return {
             "type": "followdeny",
             "actor": actor.fqid.rstrip("/"),
-            "object": target_fqid.rstrip("/"),
+            # object is always the original requester so the remote node
+            # knows whose follow request is being denied/cancelled
+            "object": follow_actor_fqid.rstrip("/"),
         }
 
-    # Default format
+    # Default ActivityPub-style Reject:
+    # actor  = whoever is sending the Reject (rejecter or unfollower)
+    # object = the original Follow activity being rejected
     return {
         "type": "Reject",
         "actor": actor.fqid,
         "object": {
             "type": "Follow",
-            "actor": actor.fqid,
-            "object": target_fqid,
+            "actor": follow_actor_fqid,   # who sent the follow
+            "object": follow_target_fqid, # who received it
         }
     }
 

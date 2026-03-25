@@ -6,13 +6,10 @@ def get_follow_payload(actor, target):
 
     # Snow team expects "followrequest" type with fqid strings
     if "cmput404-snow" in target_fqid:
-    # Snow team stores fqids without /api/ prefix
-        actor_fqid = actor.fqid.rstrip("/").replace("/api/authors/", "/authors/")
-        object_fqid = target_fqid.rstrip("/").replace("/api/authors/", "/authors/")
         return {
             "type": "followrequest",
-            "actor": actor_fqid,
-            "object": object_fqid,
+            "actor": actor.fqid.rstrip("/"),
+            "object": target_fqid.rstrip("/"),
         }
 
     # Default format (rehan team and others using same codebase)

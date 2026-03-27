@@ -172,6 +172,10 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
             or default_data.get("contentType")
             or "text/plain"
         )
+
+        if content_type == "image/png;base64":
+            content_type = "image"
+
         return {
             "type": "create",
             "actor": author_fqid,

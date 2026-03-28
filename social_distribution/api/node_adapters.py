@@ -18,7 +18,7 @@ def get_follow_payload(actor, target):
         return {
             "type": "follow_request",
             "follower": AuthorSerializer(actor).data,
-            "following": AuthorSerializer(target),
+            "following": AuthorSerializer(target).data,
             "summary": f"{actor.display_name} wants to follow {target.display_name}",
             "accepted": False,
             "created_at": datetime.now()

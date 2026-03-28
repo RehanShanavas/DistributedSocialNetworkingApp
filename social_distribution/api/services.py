@@ -1,16 +1,17 @@
 import base64
 
 import requests
-from authors.models import Author
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
+from requests.auth import HTTPBasicAuth
+from rest_framework import status
+from rest_framework.response import Response
+
+from authors.models import Author
 from entries.models import Comment, CommentLike, Entry, Like
 from entries.services import (get_friends_author_access,
                               get_public_author_access,
                               get_unlisted_author_access)
 from nodes.models import RemoteNode
-from requests.auth import HTTPBasicAuth
-from rest_framework import status
-from rest_framework.response import Response
 from social.models import Follow
 from social.services import is_friend
 
@@ -40,8 +41,11 @@ def get_auth_for_url(url: str) -> HTTPBasicAuth | None:
 
 
 def send_post_request(url: str, data: dict) -> requests.Response:
-    if not url.endswith("/") and not "mintcream" in url:
+    if not url.endswith("/"):
         url = url + "/"
+    if "mintcream" in url:
+        url = url[:-1]
+
     auth = get_auth_for_url(url)
     print(f"[send_post_request] POST {url} | auth={'None' if auth is None else auth.username}")
     print("DATA : : : :",data)

@@ -1,35 +1,24 @@
 import base64
 
 import requests
+from authors.models import Author
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
+from entries.models import Comment, CommentLike, Entry, Like
+from entries.services import (get_friends_author_access,
+                              get_public_author_access,
+                              get_unlisted_author_access)
+from nodes.models import RemoteNode
 from requests.auth import HTTPBasicAuth
 from rest_framework import status
 from rest_framework.response import Response
-
-from authors.models import Author
-from entries.models import Comment, CommentLike, Entry, Like
-from entries.services import (
-    get_friends_author_access,
-    get_public_author_access,
-    get_unlisted_author_access,
-)
-from nodes.models import RemoteNode
 from social.models import Follow
 from social.services import is_friend
 
-from .serializers import (
-    AuthorSerializer,
-    CommentLikeSerializer,
-    CommentLikesSerializer,
-    CommentSerializer,
-    CommentsSerializer,
-    EntriesSerializer,
-    EntrySerializer,
-    GeneralLikesSerializer,
-    LikeSerializer,
-    LikesSerializer,
-)
-
+from .serializers import (AuthorSerializer, CommentLikeSerializer,
+                          CommentLikesSerializer, CommentSerializer,
+                          CommentsSerializer, EntriesSerializer,
+                          EntrySerializer, GeneralLikesSerializer,
+                          LikeSerializer, LikesSerializer)
 
 # ---------------------------------------------------------------------------
 # Outgoing auth helpers
@@ -51,7 +40,7 @@ def get_auth_for_url(url: str) -> HTTPBasicAuth | None:
 
 
 def send_post_request(url: str, data: dict) -> requests.Response:
-    if not url.endswith("/"):
+    if not url.endswith("/") and not "mintcream" in url:
         url = url + "/"
     auth = get_auth_for_url(url)
     print(f"[send_post_request] POST {url} | auth={'None' if auth is None else auth.username}")
@@ -104,7 +93,6 @@ def authenticate_remote_node(request) -> bool:
     # Incoming auth is validated against InboxCredential, not RemoteNode.
     # RemoteNode stores outgoing credentials (what we send out).
     # InboxCredential stores incoming credentials (what others send to us).
-    from nodes.models import InboxCredential
     from nodes.models import InboxCredential
     cred = InboxCredential.objects.filter(username=username, is_enabled=True).first()
     if cred:

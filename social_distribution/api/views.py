@@ -950,11 +950,34 @@ class InboxAPI(APIView):
     def post_follow(self, request, author):
         from social.models import Follow
 
-        actor_fqid = request.data.get("actor")
-        object_fqid = request.data.get("object")
+        accepted_actor_params = ["actor", "follower"]
+        accepted_object_params = ["object", "following"]
+
+        actor_fqid = None
+        object_fqid = None
+        for param in accepted_actor_params:
+            actor_fqid = request.data.get(param)
+
+            if actor_fqid:
+                break
+
+        for param in accepted_object_params:
+            object_fqid = request.data.get(param)
+
+            if object_fqid:
+                break
+
+        # Commented out just in case
+        # actor_fqid = request.data.get("actor")
+        # object_fqid = request.data.get("object")
 
         if not actor_fqid or not object_fqid:
             return self.error_response("Missing actor or object")
+
+        if isinstance(actor_fqid, dict):
+            actor_fqid = actor_fqid["id"]
+        if isinstance(object_fqid, dict):
+            object_fqid = object_fqid["id"]
 
         # Get or create actor
         try:

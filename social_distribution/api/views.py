@@ -1105,9 +1105,12 @@ class InboxAPI(APIView):
 
         try:
             actor = Author.objects.get(fqid=actor_fqid)
+        except Author.DoesNotExist:
+            return self.error_response("Actor not found")
+        try:
             target = Author.objects.get(fqid=object_fqid)
         except Author.DoesNotExist:
-            return self.error_response("Author not found")
+            return self.error_response("Target not found")
 
         follow = Follow.objects.filter(actor=actor, target=target).first()
         if follow:

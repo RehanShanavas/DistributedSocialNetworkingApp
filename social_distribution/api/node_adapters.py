@@ -11,10 +11,23 @@ def get_follow_payload(actor, target):
             "actor": actor.fqid.rstrip("/"),
             "object": target_fqid.rstrip("/"),
         }
+    if "mintcream" in target_fqid:
+        from datetime import datetime
+
+        from api.serializers import AuthorSerializer
+        return {
+            "type": "follow_request",
+            "follower": AuthorSerializer(actor).data,
+            "following": AuthorSerializer(target),
+            "summary": f"{actor.display_name} wants to follow {target.display_name}",
+            "accepted": False,
+            "created_at": datetime.now()
+    }
 
     # Default format
-    from api.serializers import FollowSerializer
     from social.models import Follow
+
+    from api.serializers import FollowSerializer
     follow = Follow.objects.filter(actor=actor, target=target).first()
     if follow:
         return FollowSerializer(follow).data

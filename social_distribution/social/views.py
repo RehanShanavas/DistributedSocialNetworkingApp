@@ -1,15 +1,14 @@
 import uuid
 
+from authors.models import Author
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from api.services import send_get_request, send_post_request
-from authors.models import Author
 
 from .models import Follow
-
 
 # ---------------------------------------------------------------------------
 # Follow / unfollow
@@ -33,12 +32,16 @@ def send_follow_request(request, author_serial):
         follow.save()
 
     if target.is_remote:
+        from requests import HTTPError
+
         from api.node_adapters import get_follow_payload
         try:
             send_post_request(
                 target.fqid.rstrip("/") + "/inbox/",
                 get_follow_payload(actor, target),
             )
+        except HTTPError as err:
+            print(f"send_follow_request: {err.response.text}")
         except Exception as exc:
             print(f"send_follow_request: failed to deliver to remote inbox: {exc}")
 

@@ -1,17 +1,16 @@
 import base64
 
 import requests
-from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
-from requests.auth import HTTPBasicAuth
-from rest_framework import status
-from rest_framework.response import Response
-
 from authors.models import Author
+from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from entries.models import Comment, CommentLike, Entry, Like
 from entries.services import (get_friends_author_access,
                               get_public_author_access,
                               get_unlisted_author_access)
 from nodes.models import RemoteNode
+from requests.auth import HTTPBasicAuth
+from rest_framework import status
+from rest_framework.response import Response
 from social.models import Follow
 from social.services import is_friend
 

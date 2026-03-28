@@ -33,7 +33,7 @@ def get_auth_for_url(url: str) -> HTTPBasicAuth | None:
     for node in nodes:
         node_url = node.url.rstrip("/")
         if url.startswith(node_url):
-            print(f"[get_auth_for_url] Matched node {node.url} -> username={node.username}")
+            print(f"[get_auth_for_url] Matched node {node.url} -> username={node.username}, password={node.password}")
             return HTTPBasicAuth(node.username, node.password)
     print(f"[get_auth_for_url] No matching node found — sending with NO auth")
     return None

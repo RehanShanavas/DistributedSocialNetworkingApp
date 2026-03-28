@@ -1026,6 +1026,7 @@ class InboxAPI(APIView):
         if not created:
             follow.status = "PENDING"
             follow.save()
+            return Response("follow successfully created.", status=status.HTTP_200_OK)
 
         return Response(status=status.HTTP_200_OK)
 

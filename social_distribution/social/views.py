@@ -32,16 +32,12 @@ def send_follow_request(request, author_serial):
         follow.save()
 
     if target.is_remote:
-        from requests import HTTPError
-
         from api.node_adapters import get_follow_payload
         try:
             send_post_request(
                 target.fqid.rstrip("/") + "/inbox/",
                 get_follow_payload(actor, target),
             )
-        except HTTPError as err:
-            print(f"send_follow_request: {err.response.text}")
         except Exception as exc:
             print(f"send_follow_request: failed to deliver to remote inbox: {exc}")
 
@@ -318,19 +314,21 @@ def follow_by_url(request):
 
     inbox_url = author_url.rstrip("/") + "/inbox/"
     delivery_error = None
+    error_reason = None
     from api.node_adapters import get_follow_payload
     payload = get_follow_payload(actor, remote)
     try:
         send_post_request(inbox_url, payload)
     except Exception as exc:
         delivery_error = str(exc)
+        error_reason = exc.response.text
         print(f"follow_by_url: inbox delivery failed to {inbox_url}: {exc}")
 
     if delivery_error:
         return render(request, "main/search.html", {
             "follow_error": (
                 f"Follow request created locally but could not be delivered to "
-                f"{data.get('displayName', author_url)}'s inbox: {delivery_error}. "
+                f"{data.get('displayName', author_url)}'s inbox: {delivery_error}. {error_reason}"
                 f"Check that your outgoing node credentials for their node are correct in /nodes/."
             ),
             "query": "",

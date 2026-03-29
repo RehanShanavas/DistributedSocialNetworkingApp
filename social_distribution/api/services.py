@@ -146,24 +146,25 @@ def deserialize_json(obj, data_names, json):
     return obj, ""
 
 
+def get_field_from_json(json, field_aliases: list):
+    data = None
+    for alias in field_aliases:
+        try:
+            data = json[alias]
+        except Exception:
+            continue
+
+        if data:
+            break
+
+    return data
+
 def get_fqid_from_json(json):
     # Returns an fqid field from a given JSON object (or None if DNE).
     # Useful for getting the fqid of an object that should already be stored
     # in the database without deserializing the entire object.
     fqid_names = ["id", "fqid"]
-    fqid = None
-
-    for name in fqid_names:
-        try:
-            fqid = json[name]
-        except KeyError:
-            continue
-
-        if fqid is not None:
-            break
-
-    return fqid
-
+    return get_field_from_json(json, fqid_names)
 
 def deserialize_author(author_json, user):
     # Convert a remote author JSON API Object into an Author Model.

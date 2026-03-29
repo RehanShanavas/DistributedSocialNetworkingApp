@@ -1,5 +1,24 @@
 from base64 import b64decode
 
+from api.serializers import (AuthorSerializer, CommentLikeSerializer,
+                             CommentSerializer, CommentsSerializer,
+                             EntrySerializer, FollowSerializer, LikeSerializer,
+                             LikesSerializer)
+from api.services import (deserialize_author, deserialize_comment,
+                          deserialize_comment_likes, deserialize_comments,
+                          deserialize_entry, deserialize_follow,
+                          deserialize_general_like, deserialize_like,
+                          deserialize_likes, get_field_from_json,
+                          get_paginated_info, make_comment_serializer,
+                          make_comments_serializer, make_entry_serializer,
+                          make_friends_entries_serializer,
+                          make_likes_serializer, make_paginated_comment_likes,
+                          make_paginated_comments,
+                          make_paginated_general_likes,
+                          make_public_entries_serializer,
+                          make_unlisted_entries_serializer,
+                          paginated_author_comments, return_serializer,
+                          send_post_request, validate_requester_perms)
 from authors.models import Author
 from django.contrib.auth.models import User
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
@@ -7,7 +26,6 @@ from django.db.models import QuerySet
 from django.db.utils import IntegrityError
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
-from entries.models import Comment, CommentLike, Entry, Like
 from rest_framework import status
 from rest_framework.authentication import (BasicAuthentication,
                                            SessionAuthentication)
@@ -19,25 +37,7 @@ from social.models import Follow
 from social.services import (get_follow_requests, get_followings, is_following,
                              is_friend)
 
-from api.serializers import (AuthorSerializer, CommentLikeSerializer,
-                             CommentSerializer, CommentsSerializer,
-                             EntrySerializer, FollowSerializer, LikeSerializer,
-                             LikesSerializer)
-from api.services import (deserialize_author, deserialize_comment,
-                          deserialize_comment_likes, deserialize_comments,
-                          deserialize_entry, deserialize_follow,
-                          deserialize_general_like, deserialize_like,
-                          deserialize_likes, get_paginated_info,
-                          make_comment_serializer, make_comments_serializer,
-                          make_entry_serializer,
-                          make_friends_entries_serializer,
-                          make_likes_serializer, make_paginated_comment_likes,
-                          make_paginated_comments,
-                          make_paginated_general_likes,
-                          make_public_entries_serializer,
-                          make_unlisted_entries_serializer,
-                          paginated_author_comments, return_serializer,
-                          send_post_request, validate_requester_perms)
+from entries.models import Comment, CommentLike, Entry, Like
 
 
 # Create your views here.
@@ -926,24 +926,41 @@ class InboxAPI(APIView):
             return self.error_response(error)
         entry.save()
 
-        comments, error = deserialize_comments(request.data.get("comments"))
-        if error:
-            return self.error_response(error)
-        for comment in comments:
-            comment.save()
-
-        likes, error = deserialize_likes(request.data.get("likes"))
-        if error:
-            return self.error_response(error)
-        for like in likes:
-            like.save()
-
-        for com in request.data.get("comments").get("src"):
-            comment_likes, error = deserialize_comment_likes(com.get("src"))
+        comment_data = get_field_from_json(request.data, ["comments"])
+        if comment_data:
+            comments, error = deserialize_comments(comment_data)
             if error:
                 return self.error_response(error)
-            for comment_like in comment_likes:
-                comment_like.save()
+            for comment in comments:
+                comment.save()
+        else:
+            print(f"DESERIALIZE ENTRY {entry.fqid}: Comments not attached.")
+
+        like_data = get_field_from_json(request.data, ["likes"])
+        if like_data:
+            likes, error = deserialize_likes(like_data)
+            if error:
+                return self.error_response(error)
+            for like in likes:
+                like.save()
+        else:
+            print(f"DESERIALIZE ENTRY {entry.fqid}: Likes not attached.")
+
+        comment_likes_data = get_field_from_json(comment_data, ["src"])
+        if comment_likes_data:
+            for com in comment_likes_data:
+                comment_like_data = get_field_from_json(com, ["src"])
+
+                if not comment_like_data:
+                    return Response("A comment is missing likes", status=status.HTTP_400_BAD_REQUEST)
+
+                comment_likes, error = deserialize_comment_likes(comment_like_data)
+                if error:
+                    return self.error_response(error)
+                for comment_like in comment_likes:
+                    comment_like.save()
+        else:
+            print(f"DESERIALIZE ENTRY {entry.fqid}: Commnet likes not attached.")
 
         return Response(status=status.HTTP_200_OK)
 

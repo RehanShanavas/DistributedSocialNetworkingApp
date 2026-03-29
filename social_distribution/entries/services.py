@@ -28,6 +28,8 @@ def get_entries_for(a):
     print(f"FOLLOWER OF USERS: {followers}")
     friends = get_friends_using(followers, following)
 
+    print(f"Friends and Unlisted Entries: {Entry.objects.filter(Q(visibility="UNLISTED", author__in=following) | Q(visibility="UNLISTED", author=a) | Q(visibility="FRIENDS", author__in=friends) |Q(visibility="FRIENDS", author=a))}")
+
     return Entry.objects.filter(
         Q(visibility="PUBLIC") |
         Q(visibility="UNLISTED", author__in=following) |

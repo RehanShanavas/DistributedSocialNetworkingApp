@@ -208,7 +208,7 @@ def deserialize_entry(entry_json):
         "content_type": ["contentType", "content_type"],
         "visibility": ["visibility"],
         "published": ["published"],
-        "updated": ["updated"],
+        "updated": ["updated", "published"],
     }
 
     entry, errors = deserialize_json(Entry(), data_names, entry_json)

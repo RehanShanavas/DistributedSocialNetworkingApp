@@ -1,5 +1,5 @@
 def format_fqid(fqid):
-    return fqid.rstrip("/") + "/"
+    return fqid.rstrip("/")
 
 def get_follow_payload(actor, target):
     """

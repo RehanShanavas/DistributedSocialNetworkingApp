@@ -1,18 +1,20 @@
 import base64
 
 import requests
-from authors.models import Author
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
+from requests.auth import HTTPBasicAuth
+from rest_framework import status
+from rest_framework.response import Response
+
+from authors.models import Author
 from entries.models import Comment, CommentLike, Entry, Like
 from entries.services import (get_friends_author_access,
                               get_public_author_access,
                               get_unlisted_author_access)
 from nodes.models import RemoteNode
-from requests.auth import HTTPBasicAuth
-from rest_framework import status
-from rest_framework.response import Response
 from social.models import Follow
 from social.services import is_friend
+from social_distribution.api.node_adapters import format_fqid
 
 from .serializers import (AuthorSerializer, CommentLikeSerializer,
                           CommentLikesSerializer, CommentSerializer,
@@ -181,6 +183,8 @@ def deserialize_author(author_json, user):
 
     author, errors = deserialize_json(Author(), data_names, author_json)
 
+    if not errors:
+        author.fqid = format_fqid(author.fqid)
     if not errors and not Author.objects.filter(fqid=author.fqid).exists():
         author.user = user
         author.is_remote = True
@@ -222,6 +226,7 @@ def deserialize_entry(entry_json):
 
     if fqid is None:
         return None, "fqid not found in json entry."
+    fqid = format_fqid(fqid)
 
     try:
         entry.author = Author.objects.get(fqid=fqid)
@@ -273,6 +278,7 @@ def deserialize_like(like_json):
     if errors:
         return None, errors
 
+    like.fqid = format_fqid(like.fqid)
     if Like.objects.filter(fqid=like.fqid).exists():
         saved_like = Like.objects.get(fqid=like.fqid)
         saved_like.published = like.published
@@ -283,6 +289,7 @@ def deserialize_like(like_json):
 
     if fqid is None:
         return None, "Unable to find author fqid in like."
+    fqid = format_fqid(fqid)
 
     try:
         like.author = Author.objects.get(fqid=fqid)
@@ -291,6 +298,7 @@ def deserialize_like(like_json):
 
     fqid = like_json.get("object")
     try:
+        fqid = format_fqid(fqid)
         entry = Entry.objects.get(fqid=fqid)
     except Exception:
         return None, f"Attempt to like entry with non-existent fqid {fqid}"
@@ -342,6 +350,7 @@ def deserialize_comment(comment_json):
 
     fqid = comment_json.get("entry")
     try:
+        fqid = format_fqid(fqid)
         entry = Entry.objects.get(fqid=fqid)
         comment.entry = entry
     except Entry.DoesNotExist:
@@ -349,6 +358,7 @@ def deserialize_comment(comment_json):
 
     fqid = get_fqid_from_json(comment_json.get("author"))
     try:
+        fqid = format_fqid(fqid)
         comment.author = Author.objects.get(fqid=fqid)
     except Author.DoesNotExist:
         return None, f"Comment Author {fqid} DNE yet."
@@ -383,6 +393,8 @@ def deserialize_follow(follow_json):
     if not actor_fqid or not object_fqid:
         return None, "Missing actor or object in follow"
 
+    actor_fqid = format_fqid(actor_fqid)
+    object_fqid = format_fqid(object_fqid)
     try:
         actor = Author.objects.get(fqid=actor_fqid)
     except Author.DoesNotExist:
@@ -417,6 +429,8 @@ def deserialize_comment_like(commentlike_json):
     comment_like, errors = deserialize_json(CommentLike(), data_names, commentlike_json)
     if errors:
         return None, errors
+    comment_like.fqid = format_fqid(comment_like.fqid)
+    comment_like.object = format_fqid(comment_like.object)
 
     if CommentLike.objects.filter(fqid=comment_like.fqid).exists():
         saved_commentlike = CommentLike.objects.get(fqid=comment_like.fqid)
@@ -425,12 +439,14 @@ def deserialize_comment_like(commentlike_json):
 
     fqid = get_fqid_from_json(commentlike_json.get("author"))
     try:
+        fqid = format_fqid(fqid)
         comment_like.author = Author.objects.get(fqid=fqid)
     except Author.DoesNotExist:
         return None, f"Author {fqid} DNE yet."
 
     fqid = commentlike_json.get("object")
     try:
+        fqid = format_fqid(fqid)
         comment_like.comment = Comment.objects.get(fqid=fqid)
     except Comment.DoesNotExist:
         return None, f"Comment {fqid} DNE yet."

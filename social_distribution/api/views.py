@@ -1,5 +1,19 @@
 from base64 import b64decode
 
+from django.contrib.auth.models import User
+from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
+from django.db.models import QuerySet
+from django.db.utils import IntegrityError
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, render
+from rest_framework import status
+from rest_framework.authentication import (BasicAuthentication,
+                                           SessionAuthentication)
+from rest_framework.permissions import (AllowAny, IsAuthenticated,
+                                        IsAuthenticatedOrReadOnly)
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
 from api.serializers import (AuthorSerializer, CommentLikeSerializer,
                              CommentSerializer, CommentsSerializer,
                              EntrySerializer, FollowSerializer, LikeSerializer,
@@ -20,24 +34,12 @@ from api.services import (deserialize_author, deserialize_comment,
                           paginated_author_comments, return_serializer,
                           send_post_request, validate_requester_perms)
 from authors.models import Author
-from django.contrib.auth.models import User
-from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
-from django.db.models import QuerySet
-from django.db.utils import IntegrityError
-from django.http import HttpResponse
-from django.shortcuts import get_object_or_404, render
-from rest_framework import status
-from rest_framework.authentication import (BasicAuthentication,
-                                           SessionAuthentication)
-from rest_framework.permissions import (AllowAny, IsAuthenticated,
-                                        IsAuthenticatedOrReadOnly)
-from rest_framework.response import Response
-from rest_framework.views import APIView
+from entries.models import Comment, CommentLike, Entry, Like
 from social.models import Follow
 from social.services import (get_follow_requests, get_followings, is_following,
                              is_friend)
 
-from entries.models import Comment, CommentLike, Entry, Like
+from .node_adapters import format_fqid
 
 
 # Create your views here.
@@ -919,11 +921,13 @@ class InboxAPI(APIView):
         author, error = deserialize_author(request.data.get("author"), ghost_user)
         if error:
             return self.error_response(error)
+        author.fqid = format_fqid(author.fqid)
         author.save()
 
         entry, error = deserialize_entry(request.data)
         if error:
             return self.error_response(error)
+        entry.fqid = format_fqid(entry.fqid)
         entry.save()
 
         comment_data = get_field_from_json(request.data, ["comments"])
@@ -932,6 +936,7 @@ class InboxAPI(APIView):
             if error:
                 return self.error_response(error)
             for comment in comments:
+                comment.fqid = format_fqid(comment.fqid)
                 comment.save()
         else:
             print(f"DESERIALIZE ENTRY {entry.fqid}: Comments not attached.")
@@ -942,6 +947,7 @@ class InboxAPI(APIView):
             if error:
                 return self.error_response(error)
             for like in likes:
+                like.fqid = format_fqid(like.fqid)
                 like.save()
         else:
             print(f"DESERIALIZE ENTRY {entry.fqid}: Likes not attached.")
@@ -958,6 +964,8 @@ class InboxAPI(APIView):
                 if error:
                     return self.error_response(error)
                 for comment_like in comment_likes:
+                    comment_like.fqid = format_fqid(comment_like.fqid)
+                    comment_like.object = format_fqid(comment_like.object)
                     comment_like.save()
         else:
             print(f"DESERIALIZE ENTRY {entry.fqid}: Commnet likes not attached.")
@@ -970,19 +978,8 @@ class InboxAPI(APIView):
         accepted_actor_params = ["actor", "follower"]
         accepted_object_params = ["object", "following"]
 
-        actor_fqid = None
-        object_fqid = None
-        for param in accepted_actor_params:
-            actor_fqid = request.data.get(param)
-
-            if actor_fqid:
-                break
-
-        for param in accepted_object_params:
-            object_fqid = request.data.get(param)
-
-            if object_fqid:
-                break
+        actor_fqid = get_field_from_json(request.data, ["actor", "follower"])
+        object_fqid = get_field_from_json(request.data, ["object", "following"])
 
         # Commented out just in case
         # actor_fqid = request.data.get("actor")
@@ -995,6 +992,9 @@ class InboxAPI(APIView):
             actor_fqid = actor_fqid["id"]
         if isinstance(object_fqid, dict):
             object_fqid = object_fqid["id"]
+
+        actor_fqid = format_fqid(actor_fqid)
+        object_fqid = format_fqid(object_fqid)
 
         # Get or create actor
         try:
@@ -1053,9 +1053,11 @@ class InboxAPI(APIView):
         author, err = deserialize_author(request.data.get("author"), ghost_user)
         if err:
             return self.error_response(err)
+        author.fqid = format_fqid(author.fqid)
         author.save()
 
         comment, err = deserialize_comment(request.data)
+        comment.fqid = format_fqid(comment.fqid)
         if err:
             return self.error_response(err)
         comment.save()
@@ -1068,11 +1070,13 @@ class InboxAPI(APIView):
         author, err = deserialize_author(request.data.get("author"), ghost_user)
         if err:
             return self.error_response(err)
+        author.fqid = format_fqid(author.fqid)
         author.save()
 
         like, err = deserialize_general_like(request.data)
         if err:
             return self.error_response(err)
+        like.fqid = format_fqid(like.fqid)
         like.save()
 
         return Response(status=status.HTTP_200_OK)
@@ -1110,8 +1114,8 @@ class InboxAPI(APIView):
         print(f"[InboxAPI] unrecognized type: {post_type!r}")
         return Response(f"Unrecognized inbox item type {post_type}",
                         status=status.HTTP_400_BAD_REQUEST)
-        
-    
+
+
     def post_accept(self, request, author):
         from social.models import Follow
         object_data = request.data.get("object", {})
@@ -1120,6 +1124,9 @@ class InboxAPI(APIView):
 
         if not actor_fqid or not object_fqid:
             return self.error_response("Missing actor or object in Accept")
+
+        actor_fqid = format_fqid(actor_fqid)
+        object_fqid = format_fqid(object_fqid)
 
         try:
             actor = Author.objects.get(fqid=actor_fqid)
@@ -1146,6 +1153,9 @@ class InboxAPI(APIView):
 
         if not actor_fqid or not object_fqid:
             return self.error_response("Missing actor or object in Reject")
+
+        actor_fqid = format_fqid(actor_fqid)
+        object_fqid = format_fqid(object_fqid)
 
         try:
             actor = Author.objects.get(fqid=actor_fqid)

@@ -1,3 +1,6 @@
+def format_fqid(fqid):
+    return fqid.rstrip("/") + "/"
+
 def get_follow_payload(actor, target):
     """
     Build a follow payload based on the target node's expected format.
@@ -25,9 +28,8 @@ def get_follow_payload(actor, target):
     }
 
     # Default format
-    from social.models import Follow
-
     from api.serializers import FollowSerializer
+    from social.models import Follow
     follow = Follow.objects.filter(actor=actor, target=target).first()
     if follow:
         return FollowSerializer(follow).data

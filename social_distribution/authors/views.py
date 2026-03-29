@@ -1,12 +1,13 @@
 import uuid as _uuid
+from urllib.parse import urlparse
 
+import requests as _requests
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.shortcuts import get_object_or_404, redirect, render
-
-import requests as _requests
 from requests.auth import HTTPBasicAuth
 
+from api.node_adapters import format_fqid
 from entries.models import Entry
 from social.models import Follow
 from social.services import is_friend
@@ -15,7 +16,6 @@ from .forms import AuthorEditForm, SignUpForm
 from .models import Author
 from .services import create_author_fqid
 
-from urllib.parse import urlparse
 
 def signup_view(request):
     if request.method == "POST":
@@ -179,9 +179,9 @@ def search_view(request):
 
                     # FIX: handle broken localhost fqids
                     if parsed.hostname in ("localhost", "127.0.0.1"):
-                        fqid = f"{node_url}/api/authors/{author_id}/"
+                        fqid = f"{node_url}/api/authors/{author_id}"
                     else:
-                        fqid = raw_fqid.rstrip("/") + "/"
+                        fqid = format_fqid(raw_fqid)
 
                     # Skip if this author belongs to our own node
                     if any(h in fqid for h in own_hosts):

@@ -912,6 +912,7 @@ class InboxAPI(APIView):
         return ghost_user
 
     def error_response(self, error):
+        print(f"400 ERROR FROM INBOX: {error}")
         return Response(error, status=status.HTTP_400_BAD_REQUEST)
 
     def post_entry(self, request, author):

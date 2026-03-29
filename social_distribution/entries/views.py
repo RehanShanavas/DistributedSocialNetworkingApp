@@ -1,25 +1,19 @@
 import base64
 
+from api.serializers import CommentLikeSerializer, LikeSerializer
+from api.services import (authenticate_remote_node, make_comment_serializer,
+                          make_entry_serializer, send_post_request)
+from authors.models import Author
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-
-from api.serializers import CommentLikeSerializer, LikeSerializer
-from api.services import (
-    authenticate_remote_node,
-    make_comment_serializer,
-    make_entry_serializer,
-    send_post_request,
-)
-from authors.models import Author
 from social.models import Follow
 from social.services import is_friend
 
 from .forms import CommentForm, EntryForm
 from .models import Comment, CommentLike, Entry, Like
 from .services import fanout_entry, get_entries_for, sync_github_activity
-
 
 # ---------------------------------------------------------------------------
 # Stream / home feed
@@ -319,7 +313,7 @@ def entry_comment(request, serial):
                         )
                     except Exception as exc:
                         print(
-                            f"entry_comment: failed to send comment to remote inbox: {exc}"
+                            f"entry_comment: failed to send comment to remote inbox: {exc} {exc.response.text}"
                         )
 
     return redirect("entry_detail", serial=serial)

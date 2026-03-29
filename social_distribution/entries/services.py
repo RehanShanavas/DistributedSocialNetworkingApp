@@ -2,12 +2,10 @@ import requests
 from django.core.cache import cache
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.db.models import Q
-
 from social.models import Follow
 from social.services import get_followers, get_followings, get_friends_using
 
 from .models import Entry
-
 
 # ---------------------------------------------------------------------------
 # Stream / feed helpers
@@ -25,7 +23,9 @@ def get_entries_for(a):
     Excludes DELETED entries.
     """
     following = set(get_followings(a).values_list("target", flat=True))
+    print(f"FOLLOWING USERS: {following}")
     followers = set(get_followers(a).values_list("actor", flat=True))
+    print(f"FOLLOWER OF USERS: {followers}")
     friends = get_friends_using(followers, following)
 
     return Entry.objects.filter(
@@ -114,7 +114,7 @@ def fanout_entry(entry: Entry) -> None:
     Import is deferred to avoid circular imports between entries ↔ api.
     """
     # Deferred imports to avoid circular dependency
-    from api.serializers import EntrySerializer, AuthorSerializer
+    from api.serializers import AuthorSerializer, EntrySerializer
     from api.services import send_post_request
 
     author = entry.author
@@ -153,8 +153,8 @@ def fanout_entry(entry: Entry) -> None:
 
 
 def _push_entry_to_authors(entry: Entry, authors) -> None:
-    from api.services import make_entry_serializer, send_post_request
     from api.node_adapters import get_entry_payload_for
+    from api.services import make_entry_serializer, send_post_request
 
     serializer = make_entry_serializer(entry.author, entry)
     if serializer is None or not serializer.is_valid():

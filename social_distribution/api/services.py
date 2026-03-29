@@ -422,7 +422,7 @@ def deserialize_comment_like(commentlike_json):
     # Does NOT save. Returns (comment_like, errors).
     data_names = {
         "published": ["published"],
-        "fqid": ["fqid"],
+        "fqid": ["fqid", "id"],
         "object": ["object"],
     }
 

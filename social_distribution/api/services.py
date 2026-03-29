@@ -1,17 +1,18 @@
 import base64
 
 import requests
+from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
+from requests.auth import HTTPBasicAuth
+from rest_framework import status
+from rest_framework.response import Response
+
 from api.node_adapters import format_fqid
 from authors.models import Author
-from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from entries.models import Comment, CommentLike, Entry, Like
 from entries.services import (get_friends_author_access,
                               get_public_author_access,
                               get_unlisted_author_access)
 from nodes.models import RemoteNode
-from requests.auth import HTTPBasicAuth
-from rest_framework import status
-from rest_framework.response import Response
 from social.models import Follow
 from social.services import is_friend
 
@@ -476,7 +477,7 @@ def deserialize_general_like(general_like_json):
     # Determine whether to deserialize into a Like or a CommentLike,
     # based on whether the "object" field contains "commented/".
     obj = general_like_json.get("object", "")
-    if "commented" in obj:
+    if "comment" in obj:
         return deserialize_comment_like(general_like_json)
     else:
         return deserialize_like(general_like_json)

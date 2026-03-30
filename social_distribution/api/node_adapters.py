@@ -181,8 +181,10 @@ def get_comment_like_payload(like, recipient_fqid: str) -> dict:
     if "cmput404-snow" in recipient_fqid or "dionsnow" in recipient_fqid:
         author_fqid  = (like.author.fqid if like.author else "").rstrip("/")
         comment_fqid = (like.comment.fqid if hasattr(like.comment, "fqid") else "").rstrip("/")
+        print("TESTING COMMENT LIKE PAYLOAD")
+        print(like)
         return {
-            "type":   "comment/like",
+            "type":   "like",
             "actor":  author_fqid,
             "object": comment_fqid,
         }

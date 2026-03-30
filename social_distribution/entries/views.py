@@ -16,6 +16,11 @@ from .forms import CommentForm, EntryForm
 from .models import Comment, CommentLike, Entry, Like
 from .services import (fanout_comment, fanout_comment_like, fanout_entry,
                        fanout_like, get_entries_for, sync_github_activity)
+from api.node_adapters import (
+    get_like_payload,
+    get_comment_like_payload,
+    get_comment_payload_for,
+)
 
 # ---------------------------------------------------------------------------
 # Stream / home feed
@@ -240,12 +245,10 @@ def entry_like(request, serial):
     else:
         liked = True
         if entry.author.is_remote:
-            like_serializer = LikeSerializer(like)
+            inbox_url = entry.author.fqid.rstrip("/") + "/inbox/"
+            payload = get_like_payload(like, entry.author.fqid)
             try:
-                send_post_request(
-                    entry.author.fqid.rstrip("/") + "/inbox/",
-                    like_serializer.data,
-                )
+                send_post_request(inbox_url, payload)
             except Exception as exc:
                 print(f"entry_like: failed to send like to remote inbox: {exc}")
         else:
@@ -277,12 +280,10 @@ def comment_like(request, serial):
     else:
         liked = True
         if comment.entry.author.is_remote:
-            like_serializer = CommentLikeSerializer(like)
+            inbox_url = comment.entry.author.fqid.rstrip("/") + "/inbox/"
+            payload = get_comment_like_payload(like, comment.entry.author.fqid)
             try:
-                send_post_request(
-                    comment.entry.author.fqid.rstrip("/") + "/inbox/",
-                    like_serializer.data,
-                )
+                send_post_request(inbox_url, payload)
             except Exception as exc:
                 print(f"comment_like: failed to send like to remote inbox: {exc}")
         else:
@@ -318,11 +319,10 @@ def entry_comment(request, serial):
             if entry.author.is_remote:
                 comment_serializer = make_comment_serializer(comment, 1, 5)
                 if comment_serializer.is_valid():
+                    inbox_url = entry.author.fqid.rstrip("/") + "/inbox/"
+                    payload = get_comment_payload_for(comment, dict(comment_serializer.data), entry.author.fqid)
                     try:
-                        send_post_request(
-                            entry.author.fqid.rstrip("/") + "/inbox/",
-                            comment_serializer.data,
-                        )
+                        send_post_request(inbox_url, payload)
                     except Exception as exc:
                         print(
                             f"entry_comment: failed to send comment to remote inbox: {exc} {exc.response.text}"

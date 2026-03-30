@@ -162,31 +162,107 @@ def get_entry_payload(entry, default_data: dict, request=None) -> dict:
     # so expose a helper that _push_entry_to_authors can call per-recipient.
     return _snow_payload  # returns the builder; see usage below
 
+
+def _snow_author_object(author):
+    """
+    Build the nested author object Snow's Royal Blue branch expects.
+    fqid has a trailing slash; host is the base URL without /api/.
+    """
+    fqid = (author.fqid or "").rstrip("/")
+    host = fqid[:fqid.find("api/")] if "api/" in fqid else ""
+    return {
+        "type": "author",
+        "fqid": fqid + "/",
+        "displayName": author.display_name or "",
+        "github": author.github or "",
+        "profileImage": author.profile_image or "",
+        "host": host,
+        "web": fqid.replace("/api/", "/"),
+        "description": author.description or "",
+    }
+
+
 def get_like_payload(like, recipient_fqid: str) -> dict:
     from api.serializers import LikeSerializer
     default_data = LikeSerializer(like).data
     if "cmput404-snow" in recipient_fqid or "dionsnow" in recipient_fqid:
-        author_fqid = (like.author.fqid if like.author else "").rstrip("/")
-        entry_fqid  = (like.entry.fqid  if like.entry  else "").rstrip("/")
+        author = like.author
+        author_fqid = (author.fqid or "").rstrip("/")
+        # Snow Royal Blue branch expects: fqid (not actor), nested author object
+        # with trailing slash, and object as the entry fqid
+        like_serial = like.fqid.rstrip("/").split("/")[-1] if like.fqid else str(like.serial)
+        entry_fqid = (like.entry.fqid or "").rstrip("/") if like.entry else ""
         return {
-            "type":   "like",
-            "actor":  author_fqid,
+            "type": "like",
+            "fqid": f"{author_fqid}/liked/{like_serial}",
+            "author": _snow_author_object(author),
             "object": entry_fqid,
+            "published": str(like.published) if hasattr(like, "published") else "",
         }
     return dict(default_data)
+
 
 def get_comment_like_payload(like, recipient_fqid: str) -> dict:
     from api.serializers import CommentLikeSerializer
     default_data = CommentLikeSerializer(like).data
     if "cmput404-snow" in recipient_fqid or "dionsnow" in recipient_fqid:
-        author_fqid  = (like.author.fqid if like.author else "").rstrip("/")
-        comment_fqid = (like.comment.fqid if hasattr(like.comment, "fqid") else "").rstrip("/")
+        author = like.author
+        comment = like.comment
+        comment_fqid = (comment.fqid or "").rstrip("/") if hasattr(comment, "fqid") else ""
+        # Snow expects type "like-cmt", author object, object = entry fqid, cmt-id = comment fqid
+        entry_fqid = (comment.entry.fqid or "").rstrip("/") if comment and comment.entry else ""
+        like_serial = like.fqid.rstrip("/").split("/")[-1] if like.fqid else str(like.serial)
         return {
-            "type":   "like",
-            "actor":  author_fqid,
-            "object": comment_fqid,
+            "type": "like-cmt",
+            "author": _snow_author_object(author),
+            "published": str(like.published) if hasattr(like, "published") else "",
+            "id": f"{(author.fqid or '').rstrip('/')}/liked/{like_serial}",
+            "object": entry_fqid,
+            "cmt-id": comment_fqid,
         }
     return dict(default_data)
+
+
+def get_comment_payload_for(comment, recipient_fqid: str) -> dict:
+    """
+    Build a comment inbox payload adapted to the recipient node's format.
+
+    comment        = Comment model instance
+    recipient_fqid = the inbox owner's fqid
+
+    Call this instead of sending your CommentSerializer output directly when
+    posting a comment to a Snow node's inbox.
+    """
+    if "cmput404-snow" in recipient_fqid or "dionsnow" in recipient_fqid:
+        author = comment.author
+        comment_fqid = (comment.fqid or "").rstrip("/")
+        entry_fqid = (comment.entry.fqid or "").rstrip("/") if comment.entry else ""
+        # Snow Royal Blue branch: author with fqid (no trailing slash),
+        # id = comment fqid, entry = entry fqid, contentType = text/plain
+        author_fqid = (author.fqid or "").rstrip("/")
+        return {
+            "type": "comment",
+            "author": {
+                "type": "author",
+                "fqid": author_fqid,
+                "displayName": author.display_name or "",
+                "github": author.github or "",
+                "profileImage": author.profile_image or "",
+                "host": author_fqid[:author_fqid.find("api/")] if "api/" in author_fqid else "",
+                "web": author_fqid.replace("/api/", "/"),
+                "description": author.description or "",
+            },
+            "comment": comment.content or "",
+            "contentType": "text/plain",
+            "published": comment.created.isoformat() if hasattr(comment, "created") else "",
+            "id": comment_fqid,
+            "entry": entry_fqid,
+        }
+
+    # Default: your standard CommentSerializer output
+    from api.serializers import CommentSerializer
+    return CommentSerializer(comment).data
+
 
 def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dict:
     """
@@ -204,10 +280,8 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
             send_post_request(inbox_url, payload)
     """
     if "cmput404-snow" in recipient_fqid or "dionsnow" in recipient_fqid:
-        # Snow's inbox expects a "create" activity wrapper (lowercase type),
-        # with the entry nested under "object.content", matching their own
-        # outgoing payload format in views.py create_entry().
-        author_fqid = (entry.author.fqid if entry.author else (default_data.get("author") or "")).rstrip("/")
+        # actor fqid with trailing slash — Snow matches this against their stored author record
+        author_fqid = (entry.author.fqid if entry.author else (default_data.get("author") or "")).rstrip("/") + "/"
         content_type = (
             default_data.get("content_type")
             or default_data.get("contentType")
@@ -217,8 +291,28 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
         if content_type == "image/png;base64":
             content_type = "image"
 
+        visibility = default_data.get("visibility", "PUBLIC")
+
+        # Deleted entries → "delete" activity
+        if visibility == "DELETED":
+            return {
+                "type": "delete",
+                "actor": author_fqid,
+                "object": {
+                    "id": default_data.get("id", ""),
+                },
+                "summary": f"{entry.author.display_name} deleted a post",
+            }
+
+        # Distinguish create vs update by comparing published and updated timestamps
+        published = default_data.get("published", "")
+        updated = default_data.get("updated", "")
+        is_update = updated and updated != published
+
+        activity_type = "update" if is_update else "create"
+
         return {
-            "type": "create",
+            "type": activity_type,
             "actor": author_fqid,
             "object": {
                 "id": default_data.get("id", ""),
@@ -227,10 +321,10 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
                     "description": default_data.get("description", "") or "",
                     "content": default_data.get("content", ""),
                     "content_type": content_type,
-                    "visibility": default_data.get("visibility", "PUBLIC"),
+                    "visibility": visibility,
                 },
             },
-            "summary": f"{entry.author.display_name} created a post",
+            "summary": f"{entry.author.display_name} {'updated' if is_update else 'created'} a post",
         }
 
     # Default: send your serializer's output as-is

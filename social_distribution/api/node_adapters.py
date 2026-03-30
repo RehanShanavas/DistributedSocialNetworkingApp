@@ -223,6 +223,25 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
                 "actor": author_fqid + "/",
                 "object": default_data.get("id", ""),
             }
+        
+        published = default_data.get("published", "")
+        updated = default_data.get("updated", "")
+        is_update = bool(updated and updated != published)
+        if is_update:
+            return {
+            "type": "update",
+            "object": {
+                "id": default_data.get("id", ""),
+                "content": {
+                    "title": default_data.get("title", ""),
+                    "description": default_data.get("description", "") or "",
+                    "content": default_data.get("content", ""),
+                    "content_type": content_type,
+                    "visibility": default_data.get("visibility", "PUBLIC"),
+                },
+            },
+        }
+
 
         return {
             "type": "create",

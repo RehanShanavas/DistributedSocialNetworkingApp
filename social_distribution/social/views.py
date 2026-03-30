@@ -1,12 +1,11 @@
 import uuid
 
+from api.services import send_get_request, send_post_request
 from authors.models import Author
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-
-from api.services import send_get_request, send_post_request
 
 from .models import Follow
 
@@ -230,6 +229,8 @@ def friends_view(request):
 
 @login_required
 def follow_by_url(request):
+    from api.node_adapters import format_fqid
+
     if request.method != "POST":
         return redirect("search")
 
@@ -299,7 +300,7 @@ def follow_by_url(request):
             profile_image=data.get("profileImage") or "",
             description=data.get("description") or "",
             is_remote=True,
-            fqid=author_url,
+            fqid=format_fqid(author_url),
         )
         remote.save()
 

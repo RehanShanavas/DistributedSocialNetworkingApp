@@ -220,7 +220,7 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
         if default_data.get("visibility", "PUBLIC") == "DELETED":
             return {
                 "type": "delete",
-                "actor": author_fqid,
+                "actor": author_fqid + "/",
                 "object": default_data.get("id", ""),
             }
 

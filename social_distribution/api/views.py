@@ -988,11 +988,6 @@ class InboxAPI(APIView):
         if not actor_fqid or not object_fqid:
             return self.error_response("Missing actor or object")
 
-        if isinstance(actor_fqid, dict):
-            actor_fqid = actor_fqid["id"]
-        if isinstance(object_fqid, dict):
-            object_fqid = object_fqid["id"]
-
         # Get or create actor
         if isinstance(actor_fqid, str):
             try:

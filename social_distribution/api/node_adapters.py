@@ -282,6 +282,7 @@ def get_comment_payload_for(comment, default_data: dict, recipient_fqid: str) ->
     type with the comment nested under "object.content", matching their own
     outgoing format in views.py create_comment().
     """
+    print("TESTING COMMENT PAYLOAD FUNCTION")
     if "cmput404-snow" in recipient_fqid or "dionsnow" in recipient_fqid:
         author_fqid = (comment.author.fqid if comment.author else (default_data.get("author") or "")).rstrip("/")
         print("TESTING COMMENT PAYLOAD")

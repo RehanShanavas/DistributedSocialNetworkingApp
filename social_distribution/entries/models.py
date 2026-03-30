@@ -1,7 +1,8 @@
 import uuid
 
-from authors.models import Author
 from django.db import models
+
+from authors.models import Author
 
 
 class Entry(models.Model):
@@ -39,8 +40,8 @@ class Entry(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.fqid:
-            # author.fqid is expected to end with "/"
-            self.fqid = f"{self.author.fqid}entries/{self.serial}"
+            # FIX: author id is no longer expected to end with a "/"
+            self.fqid = f"{self.author.fqid}/entries/{self.serial}"
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -60,8 +61,8 @@ class Like(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.fqid:
-            # author.fqid is expected to end with "/"
-            self.fqid = f"{self.author.fqid}liked/{self.serial}"
+            # FIX: author id is no longer expected to end wiht a "/"
+            self.fqid = f"{self.author.fqid}/liked/{self.serial}"
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -82,9 +83,8 @@ class Comment(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.fqid:
-            # BUG FIX: author.fqid already ends with "/", so no extra slash needed.
-            # Was: f"{self.author.fqid}/commented/{self.serial}"  ← double slash
-            self.fqid = f"{self.author.fqid}commented/{self.serial}"
+            # FIX: Author id no longer expected to end with a "/"
+            self.fqid = f"{self.author.fqid}/commented/{self.serial}"
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -107,8 +107,8 @@ class CommentLike(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.fqid:
-            # author.fqid is expected to end with "/"
-            self.fqid = f"{self.author.fqid}liked/{self.serial}"
+            # FIX: author fqid no longer expected to end with a "/"
+            self.fqid = f"{self.author.fqid}/liked/{self.serial}"
         self.object = self.comment.fqid
         super().save(*args, **kwargs)
 

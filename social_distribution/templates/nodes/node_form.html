@@ -1,96 +1,117 @@
 {% extends "main/base.html" %}
 
-{% block title %}{{ action }} {% if section == "incoming" %}Inbox Credential{% else %}Node{% endif %}{% endblock %}
+{% block title %}
+{{ action }} {% if section == "incoming" %}Inbox Credential{% else %}Node{% endif %}
+{% endblock %}
 
 {% block content %}
 <a href="{% url 'nodes:node_list' %}" class="back-link">← Back to Node Management</a>
 
-<div class="post-frame" style="max-width: 580px; margin-top: 16px;">
+<div class="post-frame node-form-card">
 
     {% if section == "incoming" %}
-    <h1 style="margin-top:0; font-size:1.4rem;">{{ action }} Inbox Credential</h1>
-    <p style="color:#888; font-size:0.87rem; margin-bottom:20px;">
-        Create a username and password for a remote team to use when calling your inbox.
-        Give them these credentials — they enter them on their side when adding your node URL.
-    </p>
+        <h1 class="form-title">{{ action }} Inbox Credential</h1>
+        <p class="form-subtext">
+            Create a username and password for a remote team to use when calling your inbox.
+            Give them these credentials — they enter them on their side when adding your node URL.
+        </p>
     {% else %}
-    <h1 style="margin-top:0; font-size:1.4rem;">{{ action }} Outgoing Node</h1>
-    <p style="color:#888; font-size:0.87rem; margin-bottom:20px;">
-        Enter the connection details for the remote node. The URL and credentials
-        must match what the other team has set as their inbox credentials on their end.
-    </p>
+        <h1 class="form-title">{{ action }} Outgoing Node</h1>
+        <p class="form-subtext">
+            Enter the connection details for the remote node. The URL and credentials
+            must match what the other team has set as their inbox credentials on their end.
+        </p>
     {% endif %}
 
     <form method="post">
         {% csrf_token %}
 
         {% if form.non_field_errors %}
-        <div style="color:#ff6b6b; margin-bottom:14px;">
+        <div class="form-error-box">
             {% for error in form.non_field_errors %}
-            <p style="margin:0;">{{ error }}</p>
+                <p>{{ error }}</p>
             {% endfor %}
         </div>
         {% endif %}
 
         {% for field in form %}
 
-        {% if field.field.widget.input_type == "checkbox" %}
-        <!-- Checkbox (is_enabled) -->
-        <div class="form-group" style="display:flex; align-items:center; gap:12px; flex-direction:row;">
-            <input type="checkbox"
-                   name="{{ field.html_name }}"
-                   id="{{ field.id_for_label }}"
-                   {% if field.value %}checked{% endif %}
-                   style="width:18px; height:18px; accent-color:var(--accent); cursor:pointer;">
-            <div>
-                <label class="form-label" for="{{ field.id_for_label }}"
-                       style="margin-bottom:0; cursor:pointer;">{{ field.label }}</label>
+            {% if field.field.widget.input_type == "checkbox" %}
+            <!-- Checkbox -->
+            <div class="form-group form-checkbox-group">
+                <input type="checkbox"
+                       name="{{ field.html_name }}"
+                       id="{{ field.id_for_label }}"
+                       {% if field.value %}checked{% endif %}
+                       class="form-checkbox">
+
+                <div>
+                    <label class="form-label checkbox-label" for="{{ field.id_for_label }}">
+                        {{ field.label }}
+                    </label>
+                    {% if field.help_text %}
+                        <div class="field-help">{{ field.help_text }}</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% elif field.field.widget.input_type == "password" %}
+            <!-- Password -->
+            <div class="form-group">
+                <label class="form-label" for="{{ field.id_for_label }}">
+                    {{ field.label }} <span class="field-required">*</span>
+                </label>
+
+                <div class="password-field-wrapper">
+                    <input class="form-input {% if field.errors %}input-error{% endif %}"
+                           type="password"
+                           name="{{ field.html_name }}"
+                           id="{{ field.id_for_label }}"
+                           value="{{ field.value|default:'' }}"
+                           placeholder="••••••••">
+
+                    <button type="button"
+                            class="show-password-btn"
+                            onclick="togglePassword(this)">
+                        Show
+                    </button>
+                </div>
+
                 {% if field.help_text %}
-                <div class="field-help">{{ field.help_text }}</div>
+                    <span class="field-help">{{ field.help_text }}</span>
+                {% endif %}
+                {% if field.errors %}
+                    <span class="field-error">{{ field.errors|join:", " }}</span>
                 {% endif %}
             </div>
-        </div>
 
-        {% elif field.field.widget.input_type == "password" %}
-        <!-- Password with show/hide -->
-        <div class="form-group">
-            <label class="form-label" for="{{ field.id_for_label }}">
-                {{ field.label }} <span class="field-required">*</span>
-            </label>
-            <div class="password-field-wrapper">
+            {% else %}
+            <!-- Text / URL -->
+            <div class="form-group">
+                <label class="form-label" for="{{ field.id_for_label }}">
+                    {{ field.label }} <span class="field-required">*</span>
+                </label>
+
                 <input class="form-input {% if field.errors %}input-error{% endif %}"
-                       type="password"
+                       type="{{ field.field.widget.input_type }}"
                        name="{{ field.html_name }}"
                        id="{{ field.id_for_label }}"
                        value="{{ field.value|default:'' }}"
-                       placeholder="••••••••">
-                <button type="button" class="show-password-btn"
-                        onclick="togglePassword(this)">Show</button>
+                       placeholder="{{ field.field.widget.attrs.placeholder|default:'' }}">
+
+                {% if field.help_text %}
+                    <span class="field-help">{{ field.help_text }}</span>
+                {% endif %}
+                {% if field.errors %}
+                    <span class="field-error">{{ field.errors|join:", " }}</span>
+                {% endif %}
             </div>
-            {% if field.help_text %}<span class="field-help">{{ field.help_text }}</span>{% endif %}
-            {% if field.errors %}<span class="field-error">{{ field.errors|join:", " }}</span>{% endif %}
-        </div>
 
-        {% else %}
-        <!-- Text / URL -->
-        <div class="form-group">
-            <label class="form-label" for="{{ field.id_for_label }}">
-                {{ field.label }} <span class="field-required">*</span>
-            </label>
-            <input class="form-input {% if field.errors %}input-error{% endif %}"
-                   type="{{ field.field.widget.input_type }}"
-                   name="{{ field.html_name }}"
-                   id="{{ field.id_for_label }}"
-                   value="{{ field.value|default:'' }}"
-                   placeholder="{{ field.field.widget.attrs.placeholder|default:'' }}">
-            {% if field.help_text %}<span class="field-help">{{ field.help_text }}</span>{% endif %}
-            {% if field.errors %}<span class="field-error">{{ field.errors|join:", " }}</span>{% endif %}
-        </div>
+            {% endif %}
 
-        {% endif %}
         {% endfor %}
 
-        <div class="form-actions" style="margin-top:24px;">
+        <div class="form-actions form-actions-spacing">
             <button type="submit" class="btn-primary">
                 {{ action }} {% if section == "incoming" %}Credential{% else %}Node{% endif %}
             </button>
@@ -99,20 +120,6 @@
     </form>
 </div>
 
-<style>
-.field-required { color: #ff6b6b; margin-left: 2px; }
-.field-help { display: block; font-size: 0.78rem; color: #666; margin-top: 4px; }
-.field-error { display: block; font-size: 0.82rem; color: #ff6b6b; margin-top: 4px; }
-.input-error { border-color: #ff6b6b !important; }
-.password-field-wrapper { position: relative; display: flex; align-items: center; }
-.password-field-wrapper .form-input { flex: 1; padding-right: 60px; }
-.show-password-btn {
-    position: absolute; right: 10px; background: none; border: none;
-    color: var(--accent); font-size: 0.8rem; cursor: pointer; padding: 4px 6px;
-}
-.show-password-btn:hover { text-decoration: underline; }
-</style>
-
 <script>
 function togglePassword(btn) {
     const input = btn.previousElementSibling;
@@ -120,4 +127,5 @@ function togglePassword(btn) {
     btn.textContent = input.type === 'password' ? 'Show' : 'Hide';
 }
 </script>
+
 {% endblock %}

@@ -6,30 +6,21 @@ from requests.auth import HTTPBasicAuth
 from rest_framework import status
 from rest_framework.response import Response
 
+from api.node_adapters import format_fqid
 from authors.models import Author
 from entries.models import Comment, CommentLike, Entry, Like
-from entries.services import (
-    get_friends_author_access,
-    get_public_author_access,
-    get_unlisted_author_access,
-)
+from entries.services import (get_friends_author_access,
+                              get_public_author_access,
+                              get_unlisted_author_access)
 from nodes.models import RemoteNode
 from social.models import Follow
 from social.services import is_friend
 
-from .serializers import (
-    AuthorSerializer,
-    CommentLikeSerializer,
-    CommentLikesSerializer,
-    CommentSerializer,
-    CommentsSerializer,
-    EntriesSerializer,
-    EntrySerializer,
-    GeneralLikesSerializer,
-    LikeSerializer,
-    LikesSerializer,
-)
-
+from .serializers import (AuthorSerializer, CommentLikeSerializer,
+                          CommentLikesSerializer, CommentSerializer,
+                          CommentsSerializer, EntriesSerializer,
+                          EntrySerializer, GeneralLikesSerializer,
+                          LikeSerializer, LikesSerializer)
 
 # ---------------------------------------------------------------------------
 # Outgoing auth helpers
@@ -43,7 +34,7 @@ def get_auth_for_url(url: str) -> HTTPBasicAuth | None:
     for node in nodes:
         node_url = node.url.rstrip("/")
         if url.startswith(node_url):
-            print(f"[get_auth_for_url] Matched node {node.url} -> username={node.username}")
+            print(f"[get_auth_for_url] Matched node {node.url} -> username={node.username}, password={node.password}")
             return HTTPBasicAuth(node.username, node.password)
     print(f"[get_auth_for_url] No matching node found — sending with NO auth")
     return None
@@ -53,6 +44,9 @@ def get_auth_for_url(url: str) -> HTTPBasicAuth | None:
 def send_post_request(url: str, data: dict) -> requests.Response:
     if not url.endswith("/"):
         url = url + "/"
+    if "mintcream" in url:
+        url = url[:-1]
+
     auth = get_auth_for_url(url)
     print(f"[send_post_request] POST {url} | auth={'None' if auth is None else auth.username}")
     print("DATA : : : :",data)
@@ -105,7 +99,6 @@ def authenticate_remote_node(request) -> bool:
     # RemoteNode stores outgoing credentials (what we send out).
     # InboxCredential stores incoming credentials (what others send to us).
     from nodes.models import InboxCredential
-    from nodes.models import InboxCredential
     cred = InboxCredential.objects.filter(username=username, is_enabled=True).first()
     if cred:
         print(f"[authenticate_remote_node] found_cred={cred} stored_password={cred.password!r}")
@@ -155,24 +148,25 @@ def deserialize_json(obj, data_names, json):
     return obj, ""
 
 
+def get_field_from_json(json, field_aliases: list):
+    data = None
+    for alias in field_aliases:
+        try:
+            data = json[alias]
+        except Exception:
+            continue
+
+        if data:
+            break
+
+    return data
+
 def get_fqid_from_json(json):
     # Returns an fqid field from a given JSON object (or None if DNE).
     # Useful for getting the fqid of an object that should already be stored
     # in the database without deserializing the entire object.
     fqid_names = ["id", "fqid"]
-    fqid = None
-
-    for name in fqid_names:
-        try:
-            fqid = json[name]
-        except KeyError:
-            continue
-
-        if fqid is not None:
-            break
-
-    return fqid
-
+    return get_field_from_json(json, fqid_names)
 
 def deserialize_author(author_json, user):
     # Convert a remote author JSON API Object into an Author Model.
@@ -189,6 +183,8 @@ def deserialize_author(author_json, user):
 
     author, errors = deserialize_json(Author(), data_names, author_json)
 
+    if not errors:
+        author.fqid = format_fqid(author.fqid)
     if not errors and not Author.objects.filter(fqid=author.fqid).exists():
         author.user = user
         author.is_remote = True
@@ -217,7 +213,7 @@ def deserialize_entry(entry_json):
         "content_type": ["contentType", "content_type"],
         "visibility": ["visibility"],
         "published": ["published"],
-        "updated": ["updated"],
+        "updated": ["updated", "published"],
     }
 
     entry, errors = deserialize_json(Entry(), data_names, entry_json)
@@ -230,6 +226,7 @@ def deserialize_entry(entry_json):
 
     if fqid is None:
         return None, "fqid not found in json entry."
+    fqid = format_fqid(fqid)
 
     try:
         entry.author = Author.objects.get(fqid=fqid)
@@ -281,6 +278,7 @@ def deserialize_like(like_json):
     if errors:
         return None, errors
 
+    like.fqid = format_fqid(like.fqid)
     if Like.objects.filter(fqid=like.fqid).exists():
         saved_like = Like.objects.get(fqid=like.fqid)
         saved_like.published = like.published
@@ -291,6 +289,7 @@ def deserialize_like(like_json):
 
     if fqid is None:
         return None, "Unable to find author fqid in like."
+    fqid = format_fqid(fqid)
 
     try:
         like.author = Author.objects.get(fqid=fqid)
@@ -299,6 +298,7 @@ def deserialize_like(like_json):
 
     fqid = like_json.get("object")
     try:
+        fqid = format_fqid(fqid)
         entry = Entry.objects.get(fqid=fqid)
     except Exception:
         return None, f"Attempt to like entry with non-existent fqid {fqid}"
@@ -350,6 +350,7 @@ def deserialize_comment(comment_json):
 
     fqid = comment_json.get("entry")
     try:
+        fqid = format_fqid(fqid)
         entry = Entry.objects.get(fqid=fqid)
         comment.entry = entry
     except Entry.DoesNotExist:
@@ -357,6 +358,7 @@ def deserialize_comment(comment_json):
 
     fqid = get_fqid_from_json(comment_json.get("author"))
     try:
+        fqid = format_fqid(fqid)
         comment.author = Author.objects.get(fqid=fqid)
     except Author.DoesNotExist:
         return None, f"Comment Author {fqid} DNE yet."
@@ -385,37 +387,31 @@ def deserialize_comments(comments_json):
 
 
 def deserialize_follow(follow_json):
-    # Deserialize a Follow JSON API Object into a Follow model.
-    # Requires both authors to already be in the DB.
-    # Does NOT save (except for status updates on existing follows).
-    # Returns (follow, errors).
-    data_names = {
-        "status": ["state"],
-    }
+    actor_fqid = follow_json.get("actor")
+    object_fqid = follow_json.get("object")
 
-    follow, errors = deserialize_json(Follow(), data_names, follow_json)
+    if not actor_fqid or not object_fqid:
+        return None, "Missing actor or object in follow"
 
-    if errors:
-        return None, errors
-
-    fqid = get_fqid_from_json(follow_json.get("actor"))
+    actor_fqid = format_fqid(actor_fqid)
+    object_fqid = format_fqid(object_fqid)
     try:
-        follow.actor = Author.objects.get(fqid=fqid)
+        actor = Author.objects.get(fqid=actor_fqid)
     except Author.DoesNotExist:
-        return None, f"Follow Actor {fqid} DNE yet."
+        return None, f"Follow Actor {actor_fqid} DNE yet."
 
-    fqid = get_fqid_from_json(follow_json.get("object"))
     try:
-        follow.target = Author.objects.get(fqid=fqid)
+        target = Author.objects.get(fqid=object_fqid)
     except Author.DoesNotExist:
-        return None, f"Follow Target {fqid} DNE yet."
+        return None, f"Follow Target {object_fqid} DNE yet."
 
-    if Follow.objects.filter(actor=follow.actor, target=follow.target).exists():
-        updated_follow = Follow.objects.get(actor=follow.actor, target=follow.target)
-        updated_follow.status = follow.status
+    if Follow.objects.filter(actor=actor, target=target).exists():
+        updated_follow = Follow.objects.get(actor=actor, target=target)
+        updated_follow.status = "PENDING"
         updated_follow.save()
         return updated_follow, ""
 
+    follow = Follow(actor=actor, target=target, status="PENDING")
     return follow, ""
 
 
@@ -426,13 +422,15 @@ def deserialize_comment_like(commentlike_json):
     # Does NOT save. Returns (comment_like, errors).
     data_names = {
         "published": ["published"],
-        "fqid": ["fqid"],
+        "fqid": ["fqid", "id"],
         "object": ["object"],
     }
 
     comment_like, errors = deserialize_json(CommentLike(), data_names, commentlike_json)
     if errors:
         return None, errors
+    comment_like.fqid = format_fqid(comment_like.fqid)
+    comment_like.object = format_fqid(comment_like.object)
 
     if CommentLike.objects.filter(fqid=comment_like.fqid).exists():
         saved_commentlike = CommentLike.objects.get(fqid=comment_like.fqid)
@@ -441,12 +439,14 @@ def deserialize_comment_like(commentlike_json):
 
     fqid = get_fqid_from_json(commentlike_json.get("author"))
     try:
+        fqid = format_fqid(fqid)
         comment_like.author = Author.objects.get(fqid=fqid)
     except Author.DoesNotExist:
         return None, f"Author {fqid} DNE yet."
 
     fqid = commentlike_json.get("object")
     try:
+        fqid = format_fqid(fqid)
         comment_like.comment = Comment.objects.get(fqid=fqid)
     except Comment.DoesNotExist:
         return None, f"Comment {fqid} DNE yet."
@@ -477,7 +477,7 @@ def deserialize_general_like(general_like_json):
     # Determine whether to deserialize into a Like or a CommentLike,
     # based on whether the "object" field contains "commented/".
     obj = general_like_json.get("object", "")
-    if "commented" in obj:
+    if "comment" in obj:
         return deserialize_comment_like(general_like_json)
     else:
         return deserialize_like(general_like_json)

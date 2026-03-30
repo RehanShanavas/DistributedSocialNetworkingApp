@@ -1,12 +1,13 @@
 import uuid as _uuid
+from urllib.parse import urlparse
 
+import requests as _requests
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.shortcuts import get_object_or_404, redirect, render
-
-import requests as _requests
 from requests.auth import HTTPBasicAuth
 
+from api.node_adapters import format_fqid
 from entries.models import Entry
 from social.models import Follow
 from social.services import is_friend
@@ -15,7 +16,6 @@ from .forms import AuthorEditForm, SignUpForm
 from .models import Author
 from .services import create_author_fqid
 
-from urllib.parse import urlparse
 
 def signup_view(request):
     if request.method == "POST":
@@ -57,6 +57,21 @@ def public_profile_view(request, author_serial):
             friend = is_friend(me, author)
         except Author.DoesNotExist:
             pass
+
+        if author.is_remote:
+            from api.services import get_field_from_json, send_get_request
+            try:
+                # NOTE: compatible with mintcream. Adjustments for others may be needed depending
+                # on types of auth conditions and such.
+                update_response = _requests.get(author.fqid, timeout=10)
+                response_json = update_response.json()
+                author.display_name = get_field_from_json(response_json, ["display_name", "displayName"])
+                author.description = get_field_from_json(response_json, ["description"])
+                author.github = get_field_from_json(response_json, ["github"])
+                author.profile_image = get_field_from_json(response_json, ["profile_image", "profileImage"])
+                author.save()
+            except Exception as exc:
+                print(f"Unable to retrieve updated author information for {author.fqid} {exc.response.text}.")
     return render(
         request,
         "authors/public_profile.html",
@@ -179,9 +194,9 @@ def search_view(request):
 
                     # FIX: handle broken localhost fqids
                     if parsed.hostname in ("localhost", "127.0.0.1"):
-                        fqid = f"{node_url}/api/authors/{author_id}/"
+                        fqid = f"{node_url}/api/authors/{author_id}"
                     else:
-                        fqid = raw_fqid.rstrip("/") + "/"
+                        fqid = format_fqid(raw_fqid)
 
                     # Skip if this author belongs to our own node
                     if any(h in fqid for h in own_hosts):

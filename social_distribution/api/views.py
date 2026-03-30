@@ -1,5 +1,25 @@
 from base64 import b64decode
 
+from api.node_adapters import format_fqid
+from api.serializers import (AuthorSerializer, CommentLikeSerializer,
+                             CommentSerializer, CommentsSerializer,
+                             EntrySerializer, FollowSerializer, LikeSerializer,
+                             LikesSerializer)
+from api.services import (deserialize_author, deserialize_comment,
+                          deserialize_comment_likes, deserialize_comments,
+                          deserialize_entry, deserialize_follow,
+                          deserialize_general_like, deserialize_like,
+                          deserialize_likes, get_field_from_json,
+                          get_paginated_info, make_comment_serializer,
+                          make_comments_serializer, make_entry_serializer,
+                          make_friends_entries_serializer,
+                          make_likes_serializer, make_paginated_comment_likes,
+                          make_paginated_comments,
+                          make_paginated_general_likes,
+                          make_public_entries_serializer,
+                          make_unlisted_entries_serializer,
+                          paginated_author_comments, return_serializer,
+                          send_post_request, validate_requester_perms)
 from authors.models import Author
 from django.contrib.auth.models import User
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
@@ -7,7 +27,6 @@ from django.db.models import QuerySet
 from django.db.utils import IntegrityError
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
-from entries.models import Comment, CommentLike, Entry, Like
 from rest_framework import status
 from rest_framework.authentication import (BasicAuthentication,
                                            SessionAuthentication)
@@ -19,25 +38,7 @@ from social.models import Follow
 from social.services import (get_follow_requests, get_followings, is_following,
                              is_friend)
 
-from api.serializers import (AuthorSerializer, CommentLikeSerializer,
-                             CommentSerializer, CommentsSerializer,
-                             EntrySerializer, FollowSerializer, LikeSerializer,
-                             LikesSerializer)
-from api.services import (deserialize_author, deserialize_comment,
-                          deserialize_comment_likes, deserialize_comments,
-                          deserialize_entry, deserialize_follow,
-                          deserialize_general_like, deserialize_like,
-                          deserialize_likes, get_paginated_info,
-                          make_comment_serializer, make_comments_serializer,
-                          make_entry_serializer,
-                          make_friends_entries_serializer,
-                          make_likes_serializer, make_paginated_comment_likes,
-                          make_paginated_comments,
-                          make_paginated_general_likes,
-                          make_public_entries_serializer,
-                          make_unlisted_entries_serializer,
-                          paginated_author_comments, return_serializer,
-                          send_post_request, validate_requester_perms)
+from entries.models import Comment, CommentLike, Entry, Like
 
 
 # Create your views here.
@@ -912,6 +913,7 @@ class InboxAPI(APIView):
         return ghost_user
 
     def error_response(self, error):
+        print(f"400 ERROR FROM INBOX: {error}")
         return Response(error, status=status.HTTP_400_BAD_REQUEST)
 
     def post_entry(self, request, author):
@@ -919,58 +921,161 @@ class InboxAPI(APIView):
         author, error = deserialize_author(request.data.get("author"), ghost_user)
         if error:
             return self.error_response(error)
+        author.fqid = format_fqid(author.fqid)
         author.save()
 
         entry, error = deserialize_entry(request.data)
         if error:
             return self.error_response(error)
+        entry.fqid = format_fqid(entry.fqid)
         entry.save()
 
-        comments, error = deserialize_comments(request.data.get("comments"))
-        if error:
-            return self.error_response(error)
-        for comment in comments:
-            comment.save()
-
-        likes, error = deserialize_likes(request.data.get("likes"))
-        if error:
-            return self.error_response(error)
-        for like in likes:
-            like.save()
-
-        for com in request.data.get("comments").get("src"):
-            comment_likes, error = deserialize_comment_likes(com.get("src"))
+        comment_data = get_field_from_json(request.data, ["comments"])
+        if comment_data:
+            comments, error = deserialize_comments(comment_data)
             if error:
                 return self.error_response(error)
-            for comment_like in comment_likes:
-                comment_like.save()
+            for comment in comments:
+                comment.fqid = format_fqid(comment.fqid)
+                comment.save()
+        else:
+            print(f"DESERIALIZE ENTRY {entry.fqid}: Comments not attached.")
+
+        like_data = get_field_from_json(request.data, ["likes"])
+        if like_data:
+            likes, error = deserialize_likes(like_data)
+            if error:
+                return self.error_response(error)
+            for like in likes:
+                like.fqid = format_fqid(like.fqid)
+                like.save()
+        else:
+            print(f"DESERIALIZE ENTRY {entry.fqid}: Likes not attached.")
+
+        comment_likes_data = get_field_from_json(comment_data, ["src"])
+        if comment_likes_data:
+            for com in comment_likes_data:
+                comment_like_data = get_field_from_json(com, ["src"])
+
+                if not comment_like_data:
+                    return Response("A comment is missing likes", status=status.HTTP_400_BAD_REQUEST)
+
+                comment_likes, error = deserialize_comment_likes(comment_like_data)
+                if error:
+                    return self.error_response(error)
+                for comment_like in comment_likes:
+                    comment_like.fqid = format_fqid(comment_like.fqid)
+                    comment_like.object = format_fqid(comment_like.object)
+                    comment_like.save()
+        else:
+            print(f"DESERIALIZE ENTRY {entry.fqid}: Commnet likes not attached.")
 
         return Response(status=status.HTTP_200_OK)
 
     def post_follow(self, request, author):
-        ghost_user = self._get_ghost_user(request)
+        from social.models import Follow
 
-        actor, err = deserialize_author(request.data.get("actor"), ghost_user)
-        if err:
-            return self.error_response(err)
-        actor.save()
+        accepted_actor_params = ["actor", "follower"]
+        accepted_object_params = ["object", "following"]
 
-        obj, err = deserialize_author(request.data.get("object"), ghost_user)
-        if err:
-            return self.error_response(err)
-        obj.save()
+        actor_fqid = get_field_from_json(request.data, ["actor", "follower"])
+        object_fqid = get_field_from_json(request.data, ["object", "following"])
 
-        follow, err = deserialize_follow(request.data)
-        if err:
-            return self.error_response(err)
+        # Commented out just in case
+        # actor_fqid = request.data.get("actor")
+        # object_fqid = request.data.get("object")
 
-        # If the follow is rejected/unfollowed, delete it instead of saving
-        if follow.status == "REJECTED":
-            from social.models import Follow
-            Follow.objects.filter(actor=follow.actor, target=follow.target).delete()
+        if not actor_fqid or not object_fqid:
+            return self.error_response("Missing actor or object")
+
+        print(f"FOLLOW_REQUEST ACTOR: {actor_fqid}, {type(actor_fqid)}")
+        print(f"FOLLOW_REQUEST object: {object_fqid}, {type(object_fqid)}")
+
+        # Get or create actor
+        if isinstance(actor_fqid, str):
+            try:
+                actor_fqid = format_fqid(actor_fqid)
+                actor = Author.objects.get(fqid=actor_fqid)
+            except Author.DoesNotExist:
+                ghost_user = self._get_ghost_user(request)
+                actor = Author(
+                    user=ghost_user,
+                    display_name="Remote Author",
+                    fqid=actor_fqid,
+                    is_remote=True,
+                    github="",
+                    profile_image="",
+                    description="",
+                )
+                actor.save()
+        elif isinstance(actor_fqid, dict):
+            try:
+                fqid = format_fqid(get_field_from_json(actor_fqid, ["id", "fqid"]))
+                actor = Author.objects.get(fqid=fqid)
+            except Author.DoesNotExist:
+                ghost_user = self._get_ghost_user(request)
+                actor = Author(
+                        user=ghost_user,
+                        display_name=get_field_from_json(actor_fqid, ["display_name", "displayName"]),
+                        fqid=get_field_from_json(actor_fqid, ["id", "fqid"]),
+                        is_remote=True,
+                        github=get_field_from_json(actor_fqid, ["github"]),
+                        profile_image=get_field_from_json(actor_fqid, ["profile_image", "profileImage"]),
+                        description=get_field_from_json(actor_fqid, ["description"])
+                )
+                actor.save()
+
+        # Get or create target
+        if isinstance(object_fqid, str):
+            try:
+                object_fqid = format_fqid(object_fqid)
+                obj = Author.objects.get(fqid=object_fqid)
+            except Author.DoesNotExist:
+                ghost_user = self._get_ghost_user(request)
+                obj = Author(
+                    user=ghost_user,
+                    display_name="Remote Author",
+                    fqid=object_fqid,
+                    is_remote=True,
+                    github="",
+                    profile_image="",
+                    description="",
+                )
+                obj.save()
+        elif isinstance(object_fqid, dict):
+            try:
+                fqid = format_fqid(get_field_from_json(object_fqid, ["id", "fqid"]))
+                obj = Author.objects.get(fqid=fqid)
+            except Author.DoesNotExist:
+                ghost_user = self._get_ghost_user(request)
+                obj = Author(
+                        user=ghost_user,
+                        display_name=get_field_from_json(object_fqid, ["display_name", "displayName"]),
+                        fqid=get_field_from_json(object_fqid, ["id", "fqid"]),
+                        is_remote=True,
+                        github=get_field_from_json(object_fqid, ["github"]),
+                        profile_image=get_field_from_json(object_fqid, ["profile_image", "profileImage"]),
+                        description=get_field_from_json(object_fqid, ["description"])
+                )
+                obj.save()
+
+
+        # Handle unfollow — type "Reject" means delete the follow
+        activity_type = request.data.get("type", "")
+        if activity_type == "Reject":
+            Follow.objects.filter(actor=actor, target=obj).delete()
             return Response(status=status.HTTP_200_OK)
 
-        follow.save()
+        # Create or update follow
+        follow, created = Follow.objects.get_or_create(
+            actor=actor,
+            target=obj,
+            defaults={"status": "PENDING"},
+        )
+        if not created:
+            follow.status = "PENDING"
+            follow.save()
+            return Response("follow successfully created.", status=status.HTTP_200_OK)
 
         return Response(status=status.HTTP_200_OK)
 
@@ -980,9 +1085,11 @@ class InboxAPI(APIView):
         author, err = deserialize_author(request.data.get("author"), ghost_user)
         if err:
             return self.error_response(err)
+        author.fqid = format_fqid(author.fqid)
         author.save()
 
         comment, err = deserialize_comment(request.data)
+        comment.fqid = format_fqid(comment.fqid)
         if err:
             return self.error_response(err)
         comment.save()
@@ -995,11 +1102,13 @@ class InboxAPI(APIView):
         author, err = deserialize_author(request.data.get("author"), ghost_user)
         if err:
             return self.error_response(err)
+        author.fqid = format_fqid(author.fqid)
         author.save()
 
         like, err = deserialize_general_like(request.data)
         if err:
             return self.error_response(err)
+        like.fqid = format_fqid(like.fqid)
         like.save()
 
         return Response(status=status.HTTP_200_OK)
@@ -1014,20 +1123,80 @@ class InboxAPI(APIView):
 
         author = get_object_or_404(Author, serial=author_serial)
 
+        print(f"[InboxAPI] data={request.data}")
+
         if "type" not in request.data:
             return Response(status=status.HTTP_400_BAD_REQUEST)
 
-        post_type = request.data.get("type")
+        post_type = request.data.get("type", "").lower()
+        print(f"[InboxAPI] post_type={post_type!r}")
 
         type_handlers = {
             "entry": self.post_entry,
             "follow": self.post_follow,
             "comment": self.post_comment,
             "like": self.post_like,
+            "accept": self.post_accept,
+            "reject": self.post_reject,
         }
 
         if post_type in type_handlers:
             return type_handlers[post_type](request, author)
 
+        print(f"[InboxAPI] unrecognized type: {post_type!r}")
         return Response(f"Unrecognized inbox item type {post_type}",
                         status=status.HTTP_400_BAD_REQUEST)
+
+
+    def post_accept(self, request, author):
+        from social.models import Follow
+        object_data = request.data.get("object", {})
+        actor_fqid = object_data.get("actor")
+        object_fqid = object_data.get("object")
+
+        if not actor_fqid or not object_fqid:
+            return self.error_response("Missing actor or object in Accept")
+
+        actor_fqid = format_fqid(actor_fqid)
+        object_fqid = format_fqid(object_fqid)
+
+        try:
+            actor = Author.objects.get(fqid=actor_fqid)
+        except Author.DoesNotExist:
+            return self.error_response("Actor not found")
+        try:
+            target = Author.objects.get(fqid=object_fqid)
+        except Author.DoesNotExist:
+            return self.error_response("Target not found")
+
+        follow = Follow.objects.filter(actor=actor, target=target).first()
+        if follow:
+            follow.status = "ACCEPTED"
+            follow.save()
+        else:
+            return Response(f"{actor.fqid}, {target.fqid} follow not found.", status=status.HTTP_404_NOT_FOUND)
+
+        return Response(status=status.HTTP_200_OK)
+
+
+    def post_reject(self, request, author):
+        from social.models import Follow
+        object_data = request.data.get("object", {})
+        actor_fqid = object_data.get("actor")
+        object_fqid = object_data.get("object")
+
+        if not actor_fqid or not object_fqid:
+            return self.error_response("Missing actor or object in Reject")
+
+        actor_fqid = format_fqid(actor_fqid)
+        object_fqid = format_fqid(object_fqid)
+
+        try:
+            actor = Author.objects.get(fqid=actor_fqid)
+            target = Author.objects.get(fqid=object_fqid)
+        except Author.DoesNotExist:
+            return self.error_response("Author not found")
+
+        Follow.objects.filter(actor=actor, target=target).delete()
+
+        return Response(status=status.HTTP_200_OK)

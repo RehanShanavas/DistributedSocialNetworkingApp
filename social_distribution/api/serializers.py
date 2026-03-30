@@ -188,18 +188,12 @@ class EntriesSerializer(serializers.Serializer):
     count = serializers.IntegerField(min_value=0)
 
 class FollowSerializer(serializers.ModelSerializer):
-    # Serializes a Follow relationship.
-    # Includes:
-    # - type ("follow")
-    # - actor (follower)
-    # - target (followed author)
-    type = serializers.CharField(default="follow", read_only=True)
-    actor = AuthorSerializer(read_only=True)
-    object = AuthorSerializer(source="target", read_only=True)
-    state = serializers.CharField(source="status")
+    type = serializers.CharField(default="Follow", read_only=True)
+    actor = serializers.CharField(source="actor.fqid")
+    object = serializers.CharField(source="target.fqid")
 
     class Meta:
         model = Follow
-        fields = ["type", "actor", "object", "state"]
+        fields = ["type", "actor", "object"]
 
 

@@ -218,7 +218,7 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
 
         return {
             "type": "create",
-            "actor": author_fqid + "/",
+            "actor": author_fqid,
             "object": {
                 "id": default_data.get("id", ""),
                 "content": {

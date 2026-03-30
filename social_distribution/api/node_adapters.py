@@ -221,10 +221,7 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
             return {
                 "type": "delete",
                 "actor": author_fqid,
-                "object": {
-                    "id": default_data.get("id", ""),
-                },
-                "summary": f"{entry.author.display_name} deleted a post",
+                "object": default_data.get("id", ""),
             }
 
         return {

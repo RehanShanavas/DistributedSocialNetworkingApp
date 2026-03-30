@@ -1,12 +1,11 @@
 import uuid
 
+from api.services import send_get_request, send_post_request
+from authors.models import Author
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-
-from api.services import send_get_request, send_post_request
-from authors.models import Author
 
 from .models import Follow
 
@@ -310,7 +309,8 @@ def follow_by_url(request):
         target=remote,
         defaults={"status": "PENDING"},
     )
-    if not created:
+    # FIX: Added check that stops follow requests from being resent
+    if not created and follow.status != "ACCEPTED":
         follow.status = "PENDING"
         follow.save()
 

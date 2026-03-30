@@ -13,7 +13,8 @@ from social.services import is_friend
 
 from .forms import CommentForm, EntryForm
 from .models import Comment, CommentLike, Entry, Like
-from .services import fanout_entry, get_entries_for, sync_github_activity
+from .services import (fanout_comment, fanout_comment_like, fanout_entry,
+                       fanout_like, get_entries_for, sync_github_activity)
 
 # ---------------------------------------------------------------------------
 # Stream / home feed
@@ -237,15 +238,11 @@ def entry_like(request, serial):
         liked = False
     else:
         liked = True
-        if entry.author.is_remote:
-            like_serializer = LikeSerializer(like)
-            try:
-                send_post_request(
-                    entry.author.fqid.rstrip("/") + "/inbox/",
-                    like_serializer.data,
-                )
-            except Exception as exc:
-                print(f"entry_like: failed to send like to remote inbox: {exc}")
+
+        try:
+            fanout_like(like)
+        except Exception as exc:
+            print(f"fanout_like: fanout failed: {exc}")
 
     return JsonResponse({"liked": liked, "count": entry.likes.count()})
 
@@ -269,15 +266,11 @@ def comment_like(request, serial):
         liked = False
     else:
         liked = True
-        if comment.entry.author.is_remote:
-            like_serializer = CommentLikeSerializer(like)
-            try:
-                send_post_request(
-                    comment.entry.author.fqid.rstrip("/") + "/inbox/",
-                    like_serializer.data,
-                )
-            except Exception as exc:
-                print(f"comment_like: failed to send like to remote inbox: {exc}")
+
+        try:
+            fanout_comment_like(like)
+        except Exception as exc:
+            print(f"fanout_comment_like: fanout failed: {exc}")
 
     return JsonResponse({"liked": liked, "count": comment.likes.count()})
 
@@ -303,18 +296,10 @@ def entry_comment(request, serial):
             comment.author = author
             comment.save()
 
-            if entry.author.is_remote:
-                comment_serializer = make_comment_serializer(comment, 1, 5)
-                if comment_serializer.is_valid():
-                    try:
-                        send_post_request(
-                            entry.author.fqid.rstrip("/") + "/inbox/",
-                            comment_serializer.data,
-                        )
-                    except Exception as exc:
-                        print(
-                            f"entry_comment: failed to send comment to remote inbox: {exc} {exc.response.text}"
-                        )
+            try:
+                fanout_comment(comment)
+            except Exception as exc:
+                print(f"fanout_comment_like: fanout failed: {exc}")
 
     return redirect("entry_detail", serial=serial)
 

@@ -207,6 +207,8 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
         # Snow's inbox expects a "create" activity wrapper (lowercase type),
         # with the entry nested under "object.content", matching their own
         # outgoing payload format in views.py create_entry().
+        from datetime import datetime
+
         author_fqid = (entry.author.fqid if entry.author else (default_data.get("author") or "")).rstrip("/")
         content_type = (
             default_data.get("content_type")
@@ -227,9 +229,16 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
         published = default_data.get("published", "")
         updated = default_data.get("updated", "")
 
-        print("DEBUG",published, updated)
+        def parse_iso(ts):
+            return datetime.fromisoformat(ts.replace("Z", "+00:00")) if ts else None
+        published_dt = parse_iso(published)
+        updated_dt = parse_iso(updated)
 
-        is_update = bool(updated and updated != published)
+        is_update = False
+        if published_dt and updated_dt:
+            delta = abs((updated_dt - published_dt).total_seconds())
+            is_update = delta > 0.5  # treat <= 0.5s as "same event"
+
         if is_update:
             return {
             "type": "update",

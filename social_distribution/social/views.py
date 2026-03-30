@@ -1,12 +1,13 @@
 import uuid
 
 import requests as _requests
-from api.services import send_get_request, send_post_request
-from authors.models import Author
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+
+from api.services import send_get_request, send_post_request
+from authors.models import Author
 
 from .models import Follow
 
@@ -196,7 +197,7 @@ def toggle_follow(request, author_serial):
                         payload,
                     )
                 except Exception as exc:
-                    print(f"toggle_follow: failed to notify remote node: {exc}")
+                    print(f"toggle_follow: failed to notify remote node: {exc}, {exc.response.text}")
             follow.delete()
             return JsonResponse({"status": "NONE"})
         elif follow.status == "REJECTED":

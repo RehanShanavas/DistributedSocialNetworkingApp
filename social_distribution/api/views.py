@@ -1,5 +1,24 @@
 from base64 import b64decode
 
+from authors.models import Author
+from django.contrib.auth.models import User
+from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
+from django.db.models import QuerySet
+from django.db.utils import IntegrityError
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, render
+from entries.models import Comment, CommentLike, Entry, Like
+from rest_framework import status
+from rest_framework.authentication import (BasicAuthentication,
+                                           SessionAuthentication)
+from rest_framework.permissions import (AllowAny, IsAuthenticated,
+                                        IsAuthenticatedOrReadOnly)
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from social.models import Follow
+from social.services import (get_follow_requests, get_followings, is_following,
+                             is_friend)
+
 from api.node_adapters import format_fqid
 from api.serializers import (AuthorSerializer, CommentLikeSerializer,
                              CommentSerializer, CommentsSerializer,
@@ -20,24 +39,6 @@ from api.services import (deserialize_author, deserialize_comment,
                           make_unlisted_entries_serializer,
                           paginated_author_comments, return_serializer,
                           send_post_request, validate_requester_perms)
-from authors.models import Author
-from django.contrib.auth.models import User
-from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
-from django.db.models import QuerySet
-from django.db.utils import IntegrityError
-from django.http import HttpResponse
-from django.shortcuts import get_object_or_404, render
-from entries.models import Comment, CommentLike, Entry, Like
-from rest_framework import status
-from rest_framework.authentication import (BasicAuthentication,
-                                           SessionAuthentication)
-from rest_framework.permissions import (AllowAny, IsAuthenticated,
-                                        IsAuthenticatedOrReadOnly)
-from rest_framework.response import Response
-from rest_framework.views import APIView
-from social.models import Follow
-from social.services import (get_follow_requests, get_followings, is_following,
-                             is_friend)
 
 
 # Create your views here.
@@ -992,40 +993,74 @@ class InboxAPI(APIView):
         if isinstance(object_fqid, dict):
             object_fqid = object_fqid["id"]
 
-        actor_fqid = format_fqid(actor_fqid)
-        object_fqid = format_fqid(object_fqid)
-
         # Get or create actor
-        try:
-            actor = Author.objects.get(fqid=actor_fqid)
-        except Author.DoesNotExist:
-            ghost_user = self._get_ghost_user(request)
-            actor = Author(
-                user=ghost_user,
-                display_name="Remote Author",
-                fqid=actor_fqid,
-                is_remote=True,
-                github="",
-                profile_image="",
-                description="",
-            )
-            actor.save()
+        if isinstance(actor_fqid, str):
+            try:
+                actor_fqid = format_fqid(actor_fqid)
+                actor = Author.objects.get(fqid=actor_fqid)
+            except Author.DoesNotExist:
+                ghost_user = self._get_ghost_user(request)
+                actor = Author(
+                    user=ghost_user,
+                    display_name="Remote Author",
+                    fqid=actor_fqid,
+                    is_remote=True,
+                    github="",
+                    profile_image="",
+                    description="",
+                )
+                actor.save()
+        elif isinstance(actor_fqid, dict):
+            try:
+                fqid = format_fqid(get_field_from_json(actor_fqid, ["id, fqid"]))
+                actor = Author.objects.get(fqid=fqid)
+            except Author.DoesNotExist:
+                ghost_user = self._get_ghost_user(request)
+                actor = Author(
+                        user=ghost_user,
+                        display_name=get_field_from_json(actor_fqid, ["display_name", "displayName"]),
+                        fqid=get_field_from_json(actor_fqid, ["id", "fqid"]),
+                        is_remote=True,
+                        github=get_field_from_json(actor_fqid, ["github"]),
+                        profile_image=get_field_from_json(actor_fqid, ["profile_image", "profileImage"]),
+                        description=get_field_from_json(actor_fqid, ["description"])
+                )
+                actor.save()
 
         # Get or create target
-        try:
-            obj = Author.objects.get(fqid=object_fqid)
-        except Author.DoesNotExist:
-            ghost_user = self._get_ghost_user(request)
-            obj = Author(
-                user=ghost_user,
-                display_name="Remote Author",
-                fqid=object_fqid,
-                is_remote=True,
-                github="",
-                profile_image="",
-                description="",
-            )
-            obj.save()
+        if isinstance(object_fqid, str):
+            try:
+                object_fqid = format_fqid(object_fqid)
+                obj = Author.objects.get(fqid=object_fqid)
+            except Author.DoesNotExist:
+                ghost_user = self._get_ghost_user(request)
+                obj = Author(
+                    user=ghost_user,
+                    display_name="Remote Author",
+                    fqid=object_fqid,
+                    is_remote=True,
+                    github="",
+                    profile_image="",
+                    description="",
+                )
+                obj.save()
+        elif isinstance(object_fqid, dict):
+            try:
+                fqid = format_fqid(get_field_from_json(object_fqid, ["id, fqid"]))
+                object = Author.objects.get(fqid=fqid)
+            except Author.DoesNotExist:
+                ghost_user = self._get_ghost_user(request)
+                object = Author(
+                        user=ghost_user,
+                        display_name=get_field_from_json(object_fqid, ["display_name", "displayName"]),
+                        fqid=get_field_from_json(object_fqid, ["id", "fqid"]),
+                        is_remote=True,
+                        github=get_field_from_json(object_fqid, ["github"]),
+                        profile_image=get_field_from_json(object_fqid, ["profile_image", "profileImage"]),
+                        description=get_field_from_json(object_fqid, ["description"])
+                )
+                object.save()
+
 
         # Handle unfollow — type "Reject" means delete the follow
         activity_type = request.data.get("type", "")

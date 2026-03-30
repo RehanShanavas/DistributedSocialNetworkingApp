@@ -226,6 +226,9 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
         
         published = default_data.get("published", "")
         updated = default_data.get("updated", "")
+
+        print("DEBUG",published, updated)
+
         is_update = bool(updated and updated != published)
         if is_update:
             return {

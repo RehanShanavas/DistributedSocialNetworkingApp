@@ -280,7 +280,6 @@ def _push_comment_to_authors(comment: Comment, authors) -> None:
         return
 
     data = serializer.data
-    print("TESTING RUN")
     for author in authors:
         inbox_url = author.fqid.rstrip("/") + "/inbox/"
         payload = get_comment_payload_for(comment, dict(data), author.fqid)

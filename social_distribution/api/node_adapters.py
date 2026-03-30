@@ -124,6 +124,7 @@ def get_entry_payload(entry, default_data: dict, request=None) -> dict:
     author_fqid = entry.author.fqid if entry.author else ""
 
     def _snow_payload():
+        author_fqid = author_fqid.rstrip("/")
         images = default_data.get("images") or []
         # If images are nested objects (e.g. from your serializer), flatten to URL strings
         flat_images = []

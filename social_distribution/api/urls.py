@@ -19,9 +19,6 @@ urlpatterns = [
          views.SingleAuthorLocalAPI.as_view(), name="single_authors_local"),
     path("authors/<uuid:author_serial>/inbox/",
          views.InboxAPI.as_view(), name="inbox"),
-    path("authors/<uuid:author_serial/inbox", 
-         views.InboxAPI.as_view(), name="inbox_compatibility"),
-
 
     # -----------------------------------------------------------------------
     # Authors — uuid-based sub-resources (must come before <path:fqid> catch-all)

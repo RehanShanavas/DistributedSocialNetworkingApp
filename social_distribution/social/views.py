@@ -1,5 +1,6 @@
 import uuid
 
+import requests as _requests
 from api.services import send_get_request, send_post_request
 from authors.models import Author
 from django.contrib.auth.decorators import login_required
@@ -8,6 +9,38 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .models import Follow
+
+# ---------------------------------------------------------------------------
+# Remote author refresh helper
+# ---------------------------------------------------------------------------
+
+def _refresh_remote_authors(authors):
+    """
+    For each remote Author in the list, fetch their profile from their node
+    and update display_name, profile_image, github, and description locally.
+
+    Uses the same get_field_from_json helper and fetch pattern as
+    authors/views.py public_profile_view. Failures are swallowed silently
+    so a slow or dead node never breaks the page.
+    """
+    from api.services import get_field_from_json
+
+    for author in authors:
+        if not author.is_remote or not author.fqid:
+            continue
+        try:
+            resp = _requests.get(author.fqid, timeout=10)
+            if resp.status_code != 200:
+                continue
+            data = resp.json()
+            author.display_name  = get_field_from_json(data, ["display_name", "displayName"]) or author.display_name
+            author.description   = get_field_from_json(data, ["description"])   or author.description
+            author.github        = get_field_from_json(data, ["github"])        or author.github
+            author.profile_image = get_field_from_json(data, ["profile_image", "profileImage"]) or author.profile_image
+            author.save(update_fields=["display_name", "description", "github", "profile_image"])
+        except Exception as exc:
+            print(f"_refresh_remote_authors: could not update {author.fqid}: {exc}")
+
 
 # ---------------------------------------------------------------------------
 # Follow / unfollow
@@ -190,6 +223,9 @@ def follow_requests_view(request):
     pending = Follow.objects.filter(
         target=me, status="PENDING"
     ).select_related("actor")
+
+    _refresh_remote_authors([f.actor for f in pending])
+
     return render(request, "social/follow_requests.html", {"requests": pending})
 
 
@@ -199,6 +235,9 @@ def followers_view(request):
     followers = Follow.objects.filter(
         target=me, status="ACCEPTED"
     ).select_related("actor")
+
+    _refresh_remote_authors([f.actor for f in followers])
+
     return render(request, "social/followers.html", {"followers": followers})
 
 
@@ -208,6 +247,9 @@ def following_view(request):
     following = Follow.objects.filter(
         actor=me, status="ACCEPTED"
     ).select_related("target")
+
+    _refresh_remote_authors([f.target for f in following])
+
     return render(request, "social/following.html", {"following": following})
 
 
@@ -220,6 +262,9 @@ def friends_view(request):
     friends = Follow.objects.filter(
         actor=me, status="ACCEPTED", target__in=following_me_ids
     ).select_related("target")
+
+    _refresh_remote_authors([f.target for f in friends])
+
     return render(request, "social/friends.html", {"friends": friends})
 
 

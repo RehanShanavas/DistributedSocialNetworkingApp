@@ -1042,10 +1042,10 @@ class InboxAPI(APIView):
         elif isinstance(object_fqid, dict):
             try:
                 fqid = format_fqid(get_field_from_json(object_fqid, ["id", "fqid"]))
-                object = Author.objects.get(fqid=fqid)
+                obj = Author.objects.get(fqid=fqid)
             except Author.DoesNotExist:
                 ghost_user = self._get_ghost_user(request)
-                object = Author(
+                obj = Author(
                         user=ghost_user,
                         display_name=get_field_from_json(object_fqid, ["display_name", "displayName"]),
                         fqid=get_field_from_json(object_fqid, ["id", "fqid"]),
@@ -1054,7 +1054,7 @@ class InboxAPI(APIView):
                         profile_image=get_field_from_json(object_fqid, ["profile_image", "profileImage"]),
                         description=get_field_from_json(object_fqid, ["description"])
                 )
-                object.save()
+                obj.save()
 
 
         # Handle unfollow — type "Reject" means delete the follow

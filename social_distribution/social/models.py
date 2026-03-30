@@ -1,6 +1,8 @@
-from django.db import models
-from authors.models import Author
 import uuid
+
+from authors.models import Author
+from django.db import models
+
 
 class Follow(models.Model):
     STATUS_CHOICES = [
@@ -29,3 +31,6 @@ class Follow(models.Model):
 
     class Meta:
         unique_together = ("actor", "target")
+
+    def __str__(self):
+        return f"{self.actor} follow {self.target}"

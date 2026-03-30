@@ -1,11 +1,12 @@
 import uuid
 
-from api.services import send_get_request, send_post_request
-from authors.models import Author
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+
+from api.services import send_get_request, send_post_request
+from authors.models import Author
 
 from .models import Follow
 
@@ -244,7 +245,7 @@ def follow_by_url(request):
 
     actor = Author.objects.get(user=request.user)
 
-    if actor.fqid == author_url:
+    if actor.fqid == format_fqid(author_url):
         return render(request, "main/search.html", {
             "follow_error": "You cannot follow yourself.",
             "query": "",
@@ -278,7 +279,7 @@ def follow_by_url(request):
             "users": [],
         })
 
-    existing = Author.objects.filter(fqid=author_url).first()
+    existing = Author.objects.filter(fqid=format_fqid(author_url)).first()
     if existing:
         existing.display_name = data.get("displayName") or existing.display_name
         existing.github = data.get("github") or ""

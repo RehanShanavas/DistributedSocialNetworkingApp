@@ -57,6 +57,19 @@ def public_profile_view(request, author_serial):
             friend = is_friend(me, author)
         except Author.DoesNotExist:
             pass
+
+        if author.is_remote:
+            from api.services import get_field_from_json, send_get_request
+            try:
+                update_response = send_get_request(author.fqid + "/")
+                response_json = update_response.json()
+                author.display_name = get_field_from_json(response_json, ["display_name", "displayName"])
+                author.description = get_field_from_json(response_json, ["description"])
+                author.github = get_field_from_json(response_json, ["github"])
+                author.profile_image = get_field_from_json(response_json, ["profile_image", "profileImage"])
+                author.save()
+            except Exception as exc:
+                print(f"Unable to retrieve updated author information for {author.fqid} {exc}.")
     return render(
         request,
         "authors/public_profile.html",

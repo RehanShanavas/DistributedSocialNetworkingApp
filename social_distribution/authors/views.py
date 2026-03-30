@@ -61,7 +61,7 @@ def public_profile_view(request, author_serial):
         if author.is_remote:
             from api.services import get_field_from_json, send_get_request
             try:
-                update_response = send_get_request(author.fqid)
+                update_response = _requests.get(author.fqid, timeout=10)
                 response_json = update_response.json()
                 author.display_name = get_field_from_json(response_json, ["display_name", "displayName"])
                 author.description = get_field_from_json(response_json, ["description"])

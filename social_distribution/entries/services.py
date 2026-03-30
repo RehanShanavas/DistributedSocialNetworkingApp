@@ -107,6 +107,8 @@ def fanout_comment(comment: Comment) -> None:
     author = comment.entry.author
     entry = comment.entry
 
+    print("FANOUT_COMMENT")
+
     if entry.visibility in ("PUBLIC", "UNLISTED", "DELETED"):
         # Everyone who follows this author should receive the entry
         recipient_follows = Follow.objects.filter(

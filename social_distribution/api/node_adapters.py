@@ -124,7 +124,7 @@ def get_entry_payload(entry, default_data: dict, request=None) -> dict:
     author_fqid = entry.author.fqid if entry.author else ""
 
     def _snow_payload():
-        author_fqid = author_fqid.rstrip("/")
+        _author_fqid = author_fqid.rstrip("/")
         images = default_data.get("images") or []
         # If images are nested objects (e.g. from your serializer), flatten to URL strings
         flat_images = []
@@ -151,8 +151,8 @@ def get_entry_payload(entry, default_data: dict, request=None) -> dict:
             "visibility": default_data.get("visibility", "PUBLIC"),
             # Snow expects author as a flat FQID string, not a nested object
             "author": (
-                author_fqid
-                if author_fqid
+                _author_fqid
+                if _author_fqid
                 else (default_data.get("author") or "")
             ),
             "images": flat_images,

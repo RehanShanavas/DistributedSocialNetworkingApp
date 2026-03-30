@@ -217,6 +217,16 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
         if content_type == "image/png;base64":
             content_type = "image"
 
+        if default_data.get("visibility", "PUBLIC") == "DELETED":
+            return {
+                "type": "delete",
+                "actor": author_fqid,
+                "object": {
+                    "id": default_data.get("id", ""),
+                },
+                "summary": f"{entry.author.display_name} deleted a post",
+            }
+
         return {
             "type": "create",
             "actor": author_fqid,

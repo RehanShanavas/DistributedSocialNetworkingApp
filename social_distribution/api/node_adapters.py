@@ -281,6 +281,7 @@ def get_comment_payload_for(comment, default_data: dict, recipient_fqid: str) ->
     outgoing format in views.py create_comment().
     """
     if "cmput404-snow" in recipient_fqid or "dionsnow" in recipient_fqid:
+        print("SENDING COMMENT PAYLOAD FOR SNOW:", default_data)
         author_fqid = (comment.author.fqid if comment.author else (default_data.get("author") or "")).rstrip("/")
         return {
             "type": "comment",
@@ -291,6 +292,7 @@ def get_comment_payload_for(comment, default_data: dict, recipient_fqid: str) ->
         }
 
     # Default: send your serializer's output as-is
+    print("SENDING COMMENT PAYLOAD DEFAULT:", default_data)
     return default_data
 
 def should_send_notification(actor_fqid, notification_type):

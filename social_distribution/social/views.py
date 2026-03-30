@@ -19,27 +19,39 @@ def _refresh_remote_authors(authors):
     For each remote Author in the list, fetch their profile from their node
     and update display_name, profile_image, github, and description locally.
 
-    Uses the same get_field_from_json helper and fetch pattern as
-    authors/views.py public_profile_view. Failures are swallowed silently
-    so a slow or dead node never breaks the page.
+    Tries authenticated first (send_get_request uses configured node creds),
+    then falls back to unauthenticated — same pattern as follow_by_url.
+    Failures are swallowed silently so a slow or dead node never breaks the page.
     """
     from api.services import get_field_from_json
 
     for author in authors:
         if not author.is_remote or not author.fqid:
             continue
-        try:
-            resp = _requests.get(author.fqid, timeout=10)
-            if resp.status_code != 200:
+
+        url = author.fqid.rstrip("/") + "/"
+        data = None
+        for use_auth in (True, False):
+            try:
+                resp = send_get_request(url) if use_auth else _requests.get(url, timeout=10)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    break
+            except Exception:
                 continue
-            data = resp.json()
+
+        if not data:
+            print(f"_refresh_remote_authors: could not fetch {url}")
+            continue
+
+        try:
             author.display_name  = get_field_from_json(data, ["display_name", "displayName"]) or author.display_name
             author.description   = get_field_from_json(data, ["description"])   or author.description
             author.github        = get_field_from_json(data, ["github"])        or author.github
             author.profile_image = get_field_from_json(data, ["profile_image", "profileImage"]) or author.profile_image
             author.save(update_fields=["display_name", "description", "github", "profile_image"])
         except Exception as exc:
-            print(f"_refresh_remote_authors: could not update {author.fqid}: {exc}")
+            print(f"_refresh_remote_authors: could not save {url}: {exc}")
 
 
 # ---------------------------------------------------------------------------

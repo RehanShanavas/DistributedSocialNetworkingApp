@@ -161,6 +161,31 @@ def get_entry_payload(entry, default_data: dict, request=None) -> dict:
     # so expose a helper that _push_entry_to_authors can call per-recipient.
     return _snow_payload  # returns the builder; see usage below
 
+def get_like_payload(like, recipient_fqid: str) -> dict:
+    from api.serializers import LikeSerializer
+    default_data = LikeSerializer(like).data
+    if "cmput404-snow" in recipient_fqid or "dionsnow" in recipient_fqid:
+        author_fqid = (like.author.fqid if like.author else "").rstrip("/")
+        entry_fqid  = (like.entry.fqid  if like.entry  else "").rstrip("/")
+        return {
+            "type":   "like",
+            "actor":  author_fqid,
+            "object": entry_fqid,
+        }
+    return dict(default_data)
+
+def get_comment_like_payload(like, recipient_fqid: str) -> dict:
+    from api.serializers import CommentLikeSerializer
+    default_data = CommentLikeSerializer(like).data
+    if "cmput404-snow" in recipient_fqid or "dionsnow" in recipient_fqid:
+        author_fqid  = (like.author.fqid if like.author else "").rstrip("/")
+        comment_fqid = (like.comment.fqid if hasattr(like.comment, "fqid") else "").rstrip("/")
+        return {
+            "type":   "like",
+            "actor":  author_fqid,
+            "object": comment_fqid,
+        }
+    return dict(default_data)
 
 def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dict:
     """

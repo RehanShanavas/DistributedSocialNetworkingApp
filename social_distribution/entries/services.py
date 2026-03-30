@@ -289,28 +289,32 @@ def _push_comment_to_authors(comment: Comment, authors) -> None:
 def _push_like_to_authors(like: Like, authors) -> None:
     from api.serializers import LikeSerializer
     from api.services import send_post_request
+    from api.node_adapters import get_like_payload
 
     serializer = LikeSerializer(like)
     data = serializer.data
 
     for author in authors:
         inbox_url = author.fqid.rstrip("/") + "/inbox/"
+        payload = get_like_payload(like, author.fqid)
         try:
-            send_post_request(inbox_url, dict(data))
+            send_post_request(inbox_url, payload)
         except Exception as exc:
             print(f"fanout_like: failed to push to {inbox_url}: {exc}")
 
 def _push_comment_like_to_authors(comment_like: CommentLike, authors) -> None:
     from api.serializers import CommentLikeSerializer
     from api.services import send_post_request
+    from api.node_adapters import get_comment_like_payload
 
     serializer = CommentLikeSerializer(comment_like)
     data = serializer.data
 
     for author in authors:
         inbox_url = author.fqid.rstrip("/") + "/inbox/"
+        payload = get_comment_like_payload(comment_like, author.fqid)
         try:
-            send_post_request(inbox_url, dict(data))
+            send_post_request(inbox_url, payload)
         except Exception as exc:
             print(f"fanout_comment_like: failed to push to {inbox_url}: {exc}")
 

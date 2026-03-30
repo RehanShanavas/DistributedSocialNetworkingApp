@@ -1,13 +1,14 @@
 import base64
 
-from api.serializers import CommentLikeSerializer, LikeSerializer
-from api.services import (authenticate_remote_node, make_comment_serializer,
-                          make_entry_serializer, send_post_request)
-from authors.models import Author
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+
+from api.serializers import CommentLikeSerializer, LikeSerializer
+from api.services import (authenticate_remote_node, make_comment_serializer,
+                          make_entry_serializer, send_post_request)
+from authors.models import Author
 from social.models import Follow
 from social.services import is_friend
 
@@ -238,11 +239,20 @@ def entry_like(request, serial):
         liked = False
     else:
         liked = True
-
-        try:
-            fanout_like(like)
-        except Exception as exc:
-            print(f"fanout_like: fanout failed: {exc}")
+        if entry.author.is_remote:
+            like_serializer = LikeSerializer(like)
+            try:
+                send_post_request(
+                    entry.author.fqid.rstrip("/") + "/inbox/",
+                    like_serializer.data,
+                )
+            except Exception as exc:
+                print(f"entry_like: failed to send like to remote inbox: {exc}")
+        else:
+            try:
+                fanout_like(like)
+            except Exception as exc:
+                print(f"entry_like: failed to send like to remote inbox: {exc}")
 
     return JsonResponse({"liked": liked, "count": entry.likes.count()})
 
@@ -266,11 +276,20 @@ def comment_like(request, serial):
         liked = False
     else:
         liked = True
-
-        try:
-            fanout_comment_like(like)
-        except Exception as exc:
-            print(f"fanout_comment_like: fanout failed: {exc}")
+        if comment.entry.author.is_remote:
+            like_serializer = CommentLikeSerializer(like)
+            try:
+                send_post_request(
+                    comment.entry.author.fqid.rstrip("/") + "/inbox/",
+                    like_serializer.data,
+                )
+            except Exception as exc:
+                print(f"comment_like: failed to send like to remote inbox: {exc}")
+        else:
+            try:
+                fanout_comment_like(like)
+            except Exception as exc:
+                print(f"comment_like: failed to send comment like to remote inbox: {exc}")
 
     return JsonResponse({"liked": liked, "count": comment.likes.count()})
 
@@ -296,10 +315,23 @@ def entry_comment(request, serial):
             comment.author = author
             comment.save()
 
-            try:
-                fanout_comment(comment)
-            except Exception as exc:
-                print(f"fanout_comment_like: fanout failed: {exc}")
+            if entry.author.is_remote:
+                comment_serializer = make_comment_serializer(comment, 1, 5)
+                if comment_serializer.is_valid():
+                    try:
+                        send_post_request(
+                            entry.author.fqid.rstrip("/") + "/inbox/",
+                            comment_serializer.data,
+                        )
+                    except Exception as exc:
+                        print(
+                            f"entry_comment: failed to send comment to remote inbox: {exc} {exc.response.text}"
+                        )
+            else:
+                try:
+                    fanout_comment(comment)
+                except Exception as exc:
+                    print(f"entry_comment: failed to send comment to remote inbox: {exc} {exc.response.text}")
 
     return redirect("entry_detail", serial=serial)
 

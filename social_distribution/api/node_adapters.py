@@ -184,7 +184,7 @@ def get_comment_like_payload(like, recipient_fqid: str) -> dict:
         print("TESTING COMMENT LIKE PAYLOAD")
         print(like)
         return {
-            "type":   "like",
+            "type":   "like-cmt",
             "actor":  author_fqid,
             "object": comment_fqid,
         }

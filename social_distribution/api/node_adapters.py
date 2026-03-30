@@ -182,7 +182,7 @@ def get_comment_like_payload(like, recipient_fqid: str) -> dict:
         author_fqid  = (like.author.fqid if like.author else "").rstrip("/")
         comment_fqid = (like.comment.fqid if hasattr(like.comment, "fqid") else "").rstrip("/")
         return {
-            "type":   "like",
+            "type":   "comment/like",
             "actor":  author_fqid,
             "object": comment_fqid,
         }

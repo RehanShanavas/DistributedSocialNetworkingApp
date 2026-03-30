@@ -61,6 +61,8 @@ def public_profile_view(request, author_serial):
         if author.is_remote:
             from api.services import get_field_from_json, send_get_request
             try:
+                # NOTE: compatible with mintcream. Adjustments for others may be needed depending
+                # on types of auth conditions and such.
                 update_response = _requests.get(author.fqid, timeout=10)
                 response_json = update_response.json()
                 author.display_name = get_field_from_json(response_json, ["display_name", "displayName"])

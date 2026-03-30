@@ -69,7 +69,7 @@ def public_profile_view(request, author_serial):
                 author.profile_image = get_field_from_json(response_json, ["profile_image", "profileImage"])
                 author.save()
             except Exception as exc:
-                print(f"Unable to retrieve updated author information for {author.fqid} {exc}.")
+                print(f"Unable to retrieve updated author information for {author.fqid} {exc.response.text}.")
     return render(
         request,
         "authors/public_profile.html",

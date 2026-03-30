@@ -270,6 +270,7 @@ def fanout_entry(entry: Entry) -> None:
 
 def _push_comment_to_authors(comment: Comment, authors) -> None:
     from api.services import make_comment_serializer, send_post_request
+    from api.node_adapters import get_comment_payload_for
 
     serializer = make_comment_serializer(comment)
     if serializer is None or not serializer.is_valid():
@@ -279,10 +280,12 @@ def _push_comment_to_authors(comment: Comment, authors) -> None:
         return
 
     data = serializer.data
+    print("TESTING RUN")
     for author in authors:
         inbox_url = author.fqid.rstrip("/") + "/inbox/"
+        payload = get_comment_payload_for(comment, dict(data), author.fqid)
         try:
-            send_post_request(inbox_url, dict(data))
+            send_post_request(inbox_url, payload)
         except Exception as exc:
             print(f"fanout_comment: failed to push to {inbox_url}: {exc}")
 

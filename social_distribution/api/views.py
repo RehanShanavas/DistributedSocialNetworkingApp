@@ -1,19 +1,5 @@
 from base64 import b64decode
 
-from django.contrib.auth.models import User
-from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
-from django.db.models import QuerySet
-from django.db.utils import IntegrityError
-from django.http import HttpResponse
-from django.shortcuts import get_object_or_404, render
-from rest_framework import status
-from rest_framework.authentication import (BasicAuthentication,
-                                           SessionAuthentication)
-from rest_framework.permissions import (AllowAny, IsAuthenticated,
-                                        IsAuthenticatedOrReadOnly)
-from rest_framework.response import Response
-from rest_framework.views import APIView
-
 from api.node_adapters import format_fqid
 from api.serializers import (AuthorSerializer, CommentLikeSerializer,
                              CommentSerializer, CommentsSerializer,
@@ -35,10 +21,24 @@ from api.services import (deserialize_author, deserialize_comment,
                           paginated_author_comments, return_serializer,
                           send_post_request, validate_requester_perms)
 from authors.models import Author
-from entries.models import Comment, CommentLike, Entry, Like
+from django.contrib.auth.models import User
+from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
+from django.db.models import QuerySet
+from django.db.utils import IntegrityError
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, render
+from rest_framework import status
+from rest_framework.authentication import (BasicAuthentication,
+                                           SessionAuthentication)
+from rest_framework.permissions import (AllowAny, IsAuthenticated,
+                                        IsAuthenticatedOrReadOnly)
+from rest_framework.response import Response
+from rest_framework.views import APIView
 from social.models import Follow
 from social.services import (get_follow_requests, get_followings, is_following,
                              is_friend)
+
+from entries.models import Comment, CommentLike, Entry, Like
 
 
 # Create your views here.
@@ -1173,6 +1173,8 @@ class InboxAPI(APIView):
         if follow:
             follow.status = "ACCEPTED"
             follow.save()
+        else:
+            return Response(f"{actor.fqid}, {target.fqid} follow not found.", status=status.HTTP_404_NOT_FOUND)
 
         return Response(status=status.HTTP_200_OK)
 

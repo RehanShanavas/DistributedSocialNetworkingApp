@@ -988,6 +988,9 @@ class InboxAPI(APIView):
         if not actor_fqid or not object_fqid:
             return self.error_response("Missing actor or object")
 
+        print(f"FOLLOW_REQUEST ACTOR: {actor_fqid}, {type(actor_fqid)}")
+        print(f"FOLLOW_REQUEST object: {object_fqid}, {type(object_fqid)}")
+
         # Get or create actor
         if isinstance(actor_fqid, str):
             try:

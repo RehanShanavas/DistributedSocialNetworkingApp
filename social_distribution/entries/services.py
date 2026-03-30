@@ -2,6 +2,7 @@ import requests
 from django.core.cache import cache
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.db.models import Q
+
 from social.models import Follow
 from social.services import get_followers, get_followings, get_friends_using
 
@@ -23,12 +24,8 @@ def get_entries_for(a):
     Excludes DELETED entries.
     """
     following = set(get_followings(a).values_list("target", flat=True))
-    print(f"FOLLOWING USERS: {following}")
     followers = set(get_followers(a).values_list("actor", flat=True))
-    print(f"FOLLOWER OF USERS: {followers}")
     friends = get_friends_using(followers, following)
-
-    print(f"Friends and Unlisted Entries: {Entry.objects.filter(Q(visibility="UNLISTED", author__in=following) | Q(visibility="UNLISTED", author=a) | Q(visibility="FRIENDS", author__in=friends) |Q(visibility="FRIENDS", author=a))}")
 
     return Entry.objects.filter(
         Q(visibility="PUBLIC") |

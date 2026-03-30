@@ -1,13 +1,11 @@
 from base64 import b64decode
 
-from authors.models import Author
 from django.contrib.auth.models import User
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.db.models import QuerySet
 from django.db.utils import IntegrityError
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
-from entries.models import Comment, CommentLike, Entry, Like
 from rest_framework import status
 from rest_framework.authentication import (BasicAuthentication,
                                            SessionAuthentication)
@@ -15,9 +13,6 @@ from rest_framework.permissions import (AllowAny, IsAuthenticated,
                                         IsAuthenticatedOrReadOnly)
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from social.models import Follow
-from social.services import (get_follow_requests, get_followings, is_following,
-                             is_friend)
 
 from api.node_adapters import format_fqid
 from api.serializers import (AuthorSerializer, CommentLikeSerializer,
@@ -39,6 +34,11 @@ from api.services import (deserialize_author, deserialize_comment,
                           make_unlisted_entries_serializer,
                           paginated_author_comments, return_serializer,
                           send_post_request, validate_requester_perms)
+from authors.models import Author
+from entries.models import Comment, CommentLike, Entry, Like
+from social.models import Follow
+from social.services import (get_follow_requests, get_followings, is_following,
+                             is_friend)
 
 
 # Create your views here.
@@ -1007,7 +1007,7 @@ class InboxAPI(APIView):
                 actor.save()
         elif isinstance(actor_fqid, dict):
             try:
-                fqid = format_fqid(get_field_from_json(actor_fqid, ["id, fqid"]))
+                fqid = format_fqid(get_field_from_json(actor_fqid, ["id", "fqid"]))
                 actor = Author.objects.get(fqid=fqid)
             except Author.DoesNotExist:
                 ghost_user = self._get_ghost_user(request)
@@ -1041,7 +1041,7 @@ class InboxAPI(APIView):
                 obj.save()
         elif isinstance(object_fqid, dict):
             try:
-                fqid = format_fqid(get_field_from_json(object_fqid, ["id, fqid"]))
+                fqid = format_fqid(get_field_from_json(object_fqid, ["id", "fqid"]))
                 object = Author.objects.get(fqid=fqid)
             except Author.DoesNotExist:
                 ghost_user = self._get_ghost_user(request)

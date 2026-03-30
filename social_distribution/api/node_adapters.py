@@ -8,7 +8,7 @@ def get_follow_payload(actor, target):
     target_fqid = target.fqid
 
     # Snow team expects "followrequest" type with fqid strings
-    if "cmput404-snow" in target_fqid:
+    if "cmput404-snow" in target_fqid or "dionsnow" in target_fqid:
         return {
             "type": "followrequest",
             "actor": actor.fqid.rstrip("/"),
@@ -49,7 +49,7 @@ def get_accept_payload(target_author, follow):
     actor_fqid = follow.actor.fqid
 
     # Snow team expects "followaccept" type
-    if "cmput404-snow" in actor_fqid:
+    if "cmput404-snow" in actor_fqid or "dionsnow" in actor_fqid:
         return {
             "type": "followaccept",
             "actor": actor_fqid.rstrip("/"),
@@ -82,7 +82,7 @@ def get_reject_payload(actor, follow):
     follow_target_fqid = follow.target.fqid  # the recipient
 
     # Snow team: check whichever side belongs to their node
-    if "cmput404-snow" in follow_actor_fqid or "cmput404-snow" in follow_target_fqid:
+    if "cmput404-snow" in follow_actor_fqid or "cmput404-snow" in follow_target_fqid or "dionsnow" in follow_actor_fqid or "dionsnow" in follow_target_fqid:
         return {
             "type": "followdeny",
             "actor": follow_actor_fqid.rstrip("/"),   # Snow — who sent the follow
@@ -177,7 +177,7 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
             payload = get_entry_payload_for(entry, data, author.fqid)
             send_post_request(inbox_url, payload)
     """
-    if "cmput404-snow" in recipient_fqid:
+    if "cmput404-snow" in recipient_fqid or "dionsnow" in recipient_fqid:
         # Snow's inbox expects a "create" activity wrapper (lowercase type),
         # with the entry nested under "object.content", matching their own
         # outgoing payload format in views.py create_entry().

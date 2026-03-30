@@ -274,6 +274,24 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
     # Default: send your serializer's output as-is
     return default_data
 
+def get_comment_payload_for(comment, default_data: dict, recipient_fqid: str) -> dict:
+    """
+    Similar to get_entry_payload_for but for comments. Snow expects a "comment"
+    type with the comment nested under "object.content", matching their own
+    outgoing format in views.py create_comment().
+    """
+    if "cmput404-snow" in recipient_fqid or "dionsnow" in recipient_fqid:
+        author_fqid = (comment.author.fqid if comment.author else (default_data.get("author") or "")).rstrip("/")
+        return {
+            "type": "comment",
+            "author": author_fqid,
+            "entry": default_data.get("entry", ""),
+            "comment": default_data.get("content", ""),
+            "id": default_data.get("id", ""),
+        }
+
+    # Default: send your serializer's output as-is
+    return default_data
 
 def should_send_notification(actor_fqid, notification_type):
     """

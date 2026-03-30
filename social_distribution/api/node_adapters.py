@@ -177,7 +177,7 @@ def get_like_payload(like, recipient_fqid: str) -> dict:
 
 def get_comment_like_payload(like, recipient_fqid: str) -> dict:
     from api.serializers import CommentLikeSerializer
-    default_data = CommentLikeSerializer(like).data
+    default_data = CommentLikeSerializer(like).data     
     if "cmput404-snow" in recipient_fqid or "dionsnow" in recipient_fqid:
         author_fqid  = (like.author.fqid if like.author else "").rstrip("/")
         comment_fqid = (like.comment.fqid if hasattr(like.comment, "fqid") else "").rstrip("/")
@@ -284,6 +284,14 @@ def get_comment_payload_for(comment, default_data: dict, recipient_fqid: str) ->
     """
     if "cmput404-snow" in recipient_fqid or "dionsnow" in recipient_fqid:
         author_fqid = (comment.author.fqid if comment.author else (default_data.get("author") or "")).rstrip("/")
+        print("TESTING COMMENT PAYLOAD")
+        print({
+            "type": "comment",
+            "author": author_fqid,
+            "entry": default_data.get("entry", ""),
+            "comment": default_data.get("comment", ""),
+            "id": default_data.get("fqid", ""),
+        })
         return {
             "type": "comment",
             "author": author_fqid,

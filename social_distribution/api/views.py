@@ -256,7 +256,17 @@ class FollowersAPI(APIView):
         follow.status = "ACCEPTED"
         follow.save()
 
+        # Notify remote node of acceptance
+        if foreign.is_remote:
+            from api.node_adapters import get_accept_payload
+            payload = get_accept_payload(author, follow)
+            try:
+                send_post_request(foreign.fqid + "inbox/", payload)
+            except Exception as e:
+                print(f"[FollowersAPI.put] failed to send Accept to remote: {e}")
+
         return Response(status=status.HTTP_200_OK)
+
 
     def delete(self, request, author_serial, foreign_fqid):
         author = get_object_or_404(Author, serial=author_serial)
@@ -1153,7 +1163,12 @@ class InboxAPI(APIView):
         object_data = request.data.get("object", {})
         actor_fqid = object_data.get("actor")
         object_fqid = object_data.get("object")
-
+        
+        # actor/object may be nested Author dicts (e.g. from mediumaquamarine)
+        if isinstance(actor_fqid, dict):
+            actor_fqid = actor_fqid.get("id") or actor_fqid.get("fqid", "")
+        if isinstance(object_fqid, dict):
+            object_fqid = object_fqid.get("id") or object_fqid.get("fqid", "")
         if not actor_fqid or not object_fqid:
             return self.error_response("Missing actor or object in Accept")
 
@@ -1184,7 +1199,12 @@ class InboxAPI(APIView):
         object_data = request.data.get("object", {})
         actor_fqid = object_data.get("actor")
         object_fqid = object_data.get("object")
-
+        
+        # actor/object may be nested Author dicts (e.g. from mediumaquamarine)
+        if isinstance(actor_fqid, dict):
+            actor_fqid = actor_fqid.get("id") or actor_fqid.get("fqid", "")
+        if isinstance(object_fqid, dict):
+            object_fqid = object_fqid.get("id") or object_fqid.get("fqid", "")
         if not actor_fqid or not object_fqid:
             return self.error_response("Missing actor or object in Reject")
 

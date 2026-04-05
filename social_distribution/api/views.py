@@ -1164,11 +1164,6 @@ class InboxAPI(APIView):
         actor_fqid = object_data.get("actor")
         object_fqid = object_data.get("object")
         
-        # actor/object may be nested Author dicts (e.g. from mediumaquamarine)
-        if isinstance(actor_fqid, dict):
-            actor_fqid = actor_fqid.get("id") or actor_fqid.get("fqid", "")
-        if isinstance(object_fqid, dict):
-            object_fqid = object_fqid.get("id") or object_fqid.get("fqid", "")
         if not actor_fqid or not object_fqid:
             return self.error_response("Missing actor or object in Accept")
 
@@ -1200,11 +1195,6 @@ class InboxAPI(APIView):
         actor_fqid = object_data.get("actor")
         object_fqid = object_data.get("object")
         
-        # actor/object may be nested Author dicts (e.g. from mediumaquamarine)
-        if isinstance(actor_fqid, dict):
-            actor_fqid = actor_fqid.get("id") or actor_fqid.get("fqid", "")
-        if isinstance(object_fqid, dict):
-            object_fqid = object_fqid.get("id") or object_fqid.get("fqid", "")
         if not actor_fqid or not object_fqid:
             return self.error_response("Missing actor or object in Reject")
 

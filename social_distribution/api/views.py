@@ -1226,14 +1226,18 @@ class InboxAPI(APIView):
         actor_fqid = format_fqid(actor_fqid)
         object_fqid = format_fqid(object_fqid)
 
-        try:
-            actor = Author.objects.get(fqid=actor_fqid)
-        except Author.DoesNotExist:
+        def get_author_by_fqid(fqid):
+            return (
+                Author.objects.filter(fqid=fqid).first() or
+                Author.objects.filter(fqid=fqid + "/").first()
+            )
+
+        actor = get_author_by_fqid(actor_fqid)
+        if not actor:
             return self.error_response(f"Actor {actor_fqid} not found")
 
-        try:
-            target = Author.objects.get(fqid=object_fqid)
-        except Author.DoesNotExist:
+        target = get_author_by_fqid(object_fqid)
+        if not target:
             return self.error_response(f"Target {object_fqid} not found")
 
         if status_val == "accept":

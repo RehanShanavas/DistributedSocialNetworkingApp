@@ -86,14 +86,10 @@ def get_accept_payload(target_author, follow):
     # mediumaquamarine: nested Author objects in Accept
     if "lmyaremk" in actor_fqid:
         return {
-            "type": "Accept",
-            "summary": f"{target_author.display_name} accepted your follow request",
-            "actor": _ma_author_object(target_author),
-            "object": {
-                "type": "Follow",
-                "actor": _ma_author_object(follow.actor),
-                "object": _ma_author_object(target_author),
-            },
+            "type": "follow-response",
+            "status": "accept",
+            "actor": follow.actor.fqid.rstrip("/"),
+            "object": target_author.fqid.rstrip("/"),
         }
     
     # Default format

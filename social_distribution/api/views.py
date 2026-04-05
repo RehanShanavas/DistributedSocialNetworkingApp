@@ -1055,7 +1055,7 @@ class InboxAPI(APIView):
         elif isinstance(object_fqid, dict):
             try:
                 fqid = format_fqid(get_field_from_json(object_fqid, ["id", "fqid"]))
-                obj = Author.objects.get(fqid=fqid)
+                obj = (Author.objects.filter(fqid=fqid).first() or Author.objects.filter(fqid=fqid + "/").first()) #CHANGED THIS LINE BECAUSE THESE MEDIUM-AQUAMARINE PEOPLE ARE SENDING IT WITH THE '/'
             except Author.DoesNotExist:
                 ghost_user = self._get_ghost_user(request)
                 obj = Author(
@@ -1063,8 +1063,8 @@ class InboxAPI(APIView):
                         display_name=get_field_from_json(object_fqid, ["display_name", "displayName"]),
                         fqid=get_field_from_json(object_fqid, ["id", "fqid"]),
                         is_remote=True,
-                        github=get_field_from_json(object_fqid, ["github"]) or "",
-                        profile_image=get_field_from_json(object_fqid, ["profile_image", "profileImage"]) or "",
+                        github=get_field_from_json(object_fqid, ["github"]) or "", #INTERGRITY ERROR FIX BRO
+                        profile_image=get_field_from_json(object_fqid, ["profile_image", "profileImage"]) or "", #INTERGRITY ERROR FIX BRO
                         description=get_field_from_json(object_fqid, ["description"])
                 )
                 obj.save()

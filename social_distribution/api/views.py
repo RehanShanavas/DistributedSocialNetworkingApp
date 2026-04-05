@@ -1063,8 +1063,8 @@ class InboxAPI(APIView):
                         display_name=get_field_from_json(object_fqid, ["display_name", "displayName"]),
                         fqid=get_field_from_json(object_fqid, ["id", "fqid"]),
                         is_remote=True,
-                        github=get_field_from_json(object_fqid, ["github"]),
-                        profile_image=get_field_from_json(object_fqid, ["profile_image", "profileImage"]),
+                        github=get_field_from_json(object_fqid, ["github"]) or "",
+                        profile_image=get_field_from_json(object_fqid, ["profile_image", "profileImage"]) or "",
                         description=get_field_from_json(object_fqid, ["description"])
                 )
                 obj.save()

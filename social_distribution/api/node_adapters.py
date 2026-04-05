@@ -127,13 +127,10 @@ def get_reject_payload(actor, follow):
     # mediumaquamarine: nested Author objects in Reject
     if "lmyaremk" in follow_actor_fqid or "lmyaremk" in follow_target_fqid:
         return {
-            "type": "Reject",
-            "actor": _ma_author_object(actor),
-            "object": {
-                "type": "Follow",
-                "actor": _ma_author_object(follow.actor),
-                "object": _ma_author_object(follow.target),
-            },
+            "type": "follow-response",
+            "status": "reject",
+            "actor": follow_actor_fqid.rstrip("/"),
+            "object": follow_target_fqid.rstrip("/"),
         }
     # Default ActivityPub-style Reject:
     # actor  = whoever is sending the Reject (rejecter or unfollower)

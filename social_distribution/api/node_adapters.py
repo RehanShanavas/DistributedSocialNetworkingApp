@@ -349,9 +349,15 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
         )
         if default_data.get("visibility") == "DELETED":
             return {
-                "type": "Delete",
-                "actor": author_obj,
-                "object": default_data.get("id", ""),
+                "type": "entry",
+                "id": default_data.get("id", ""),
+                "title": default_data.get("title", ""),
+                "description": default_data.get("description", "") or "",
+                "content": default_data.get("content", ""),
+                "contentType": default_data.get("contentType") or default_data.get("content_type") or "text/plain",
+                "visibility": "DELETED",
+                "published": str(default_data.get("published", "")),
+                "author": author_obj,
             }
         return {
             "type": "entry",

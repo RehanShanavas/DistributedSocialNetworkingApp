@@ -19,6 +19,9 @@ urlpatterns = [
          views.SingleAuthorLocalAPI.as_view(), name="single_authors_local"),
     path("authors/<uuid:author_serial>/inbox/",
          views.InboxAPI.as_view(), name="inbox"),
+     
+     # medium aquamarine said no to our requestion to change their inbx to /inbox/
+     path("authors/<uuid:author_serial>/inbox", views.InboxAPI.as_view(), name="inbox_no_slash"),
 
     # -----------------------------------------------------------------------
     # Authors — uuid-based sub-resources (must come before <path:fqid> catch-all)

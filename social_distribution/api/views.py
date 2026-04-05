@@ -1148,6 +1148,7 @@ class InboxAPI(APIView):
             "like": self.post_like,
             "accept": self.post_accept,
             "reject": self.post_reject,
+            "follow-response": self.post_follow_response,  # we just want to match with the medium-aquamarine because they are not ready to change their response body
         }
 
         if post_type in type_handlers:
@@ -1208,5 +1209,40 @@ class InboxAPI(APIView):
             return self.error_response("Author not found")
 
         Follow.objects.filter(actor=actor, target=target).delete()
+
+        return Response(status=status.HTTP_200_OK)
+    
+    # to match with the medium-aquamarine response body
+    def post_follow_response(self, request, author):
+        from social.models import Follow
+
+        actor_fqid = request.data.get("actor")
+        object_fqid = request.data.get("object")
+        status_val = request.data.get("status", "").lower()
+
+        if not actor_fqid or not object_fqid or not status_val:
+            return self.error_response("Missing actor, object, or status in follow-response")
+
+        actor_fqid = format_fqid(actor_fqid)
+        object_fqid = format_fqid(object_fqid)
+
+        try:
+            actor = Author.objects.get(fqid=actor_fqid)
+        except Author.DoesNotExist:
+            return self.error_response(f"Actor {actor_fqid} not found")
+
+        try:
+            target = Author.objects.get(fqid=object_fqid)
+        except Author.DoesNotExist:
+            return self.error_response(f"Target {object_fqid} not found")
+
+        if status_val == "accept":
+            follow = Follow.objects.filter(actor=actor, target=target).first()
+            if follow:
+                follow.status = "ACCEPTED"
+                follow.save()
+
+        elif status_val == "reject":
+            Follow.objects.filter(actor=actor, target=target).delete()
 
         return Response(status=status.HTTP_200_OK)

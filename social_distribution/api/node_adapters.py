@@ -126,9 +126,11 @@ def get_reject_payload(actor, follow):
         }
     # mediumaquamarine: nested Author objects in Reject
     if "lmyaremk" in follow_actor_fqid or "lmyaremk" in follow_target_fqid:
+        # Determine if this is an unfollow (actor == follow.actor) or a reject (actor == follow.target)
+        is_unfollow = (actor.fqid.rstrip("/") == follow_actor_fqid.rstrip("/"))
         return {
             "type": "follow-response",
-            "status": "reject",
+            "status": "delete" if is_unfollow else "reject",
             "actor": follow_actor_fqid.rstrip("/"),
             "object": follow_target_fqid.rstrip("/"),
         }

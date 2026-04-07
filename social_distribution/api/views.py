@@ -1246,7 +1246,7 @@ class InboxAPI(APIView):
                 follow.status = "ACCEPTED"
                 follow.save()
 
-        elif status_val == "reject":
+        elif status_val in ("reject", "delete"):
             Follow.objects.filter(actor=actor, target=target).delete()
 
         return Response(status=status.HTTP_200_OK)

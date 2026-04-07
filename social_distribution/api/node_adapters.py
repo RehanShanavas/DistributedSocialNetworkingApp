@@ -1,6 +1,25 @@
 def format_fqid(fqid):
     return fqid.rstrip("/")
 
+def _ma_author_object(author):
+    """
+    Build a mediumaquamarine-compatible nested Author dict.
+    Their schema requires "id" (not "fqid") as the FQID field.
+    host is derived from fqid the same way AuthorSerializer does it.
+    """
+    fqid = author.fqid.rstrip("/")
+    host = fqid[:fqid.find("api/")] if "api/" in fqid else fqid + "/"
+    return {
+        "type": "author",
+        "id": fqid,
+        "host": host,
+        "displayName": getattr(author, "display_name", "") or "",
+        "description": getattr(author, "description", "") or "",
+        "github": getattr(author, "github", "") or "",
+        "profileImage": getattr(author, "profile_image", "") or "",
+        "web": fqid.replace("api/", ""),
+    }
+
 def get_follow_payload(actor, target):
     """
     Build a follow payload based on the target node's expected format.
@@ -26,6 +45,14 @@ def get_follow_payload(actor, target):
             "accepted": False,
             "created_at": datetime.now().isoformat()
     }
+    # mediumaquamarine: nested Author objects + summary required
+    if "lmyaremk" in target_fqid:
+        return {
+            "type": "Follow",
+            "summary": f"{actor.display_name} wants to follow {target.display_name}",
+            "actor": _ma_author_object(actor),
+            "object": _ma_author_object(target),
+        }
 
     # Default format
     from api.serializers import FollowSerializer
@@ -56,6 +83,15 @@ def get_accept_payload(target_author, follow):
             "object": target_author.fqid.rstrip("/"),
         }
 
+    # mediumaquamarine: nested Author objects in Accept
+    if "lmyaremk" in actor_fqid:
+        return {
+            "type": "follow-response",
+            "status": "accept",
+            "actor": follow.actor.fqid.rstrip("/"),
+            "object": target_author.fqid.rstrip("/"),
+        }
+    
     # Default format
     return {
         "type": "Accept",
@@ -88,7 +124,16 @@ def get_reject_payload(actor, follow):
             "actor": follow_actor_fqid.rstrip("/"),   # Snow — who sent the follow
             "object": follow_target_fqid.rstrip("/"),
         }
-
+    # mediumaquamarine: nested Author objects in Reject
+    if "lmyaremk" in follow_actor_fqid or "lmyaremk" in follow_target_fqid:
+        # Determine if this is an unfollow (actor == follow.actor) or a reject (actor == follow.target)
+        is_unfollow = (actor.fqid.rstrip("/") == follow_actor_fqid.rstrip("/"))
+        return {
+            "type": "follow-response",
+            "status": "delete" if is_unfollow else "reject",
+            "actor": follow_actor_fqid.rstrip("/"),
+            "object": follow_target_fqid.rstrip("/"),
+        }
     # Default ActivityPub-style Reject:
     # actor  = whoever is sending the Reject (rejecter or unfollower)
     # object = the original Follow activity being rejected
@@ -173,6 +218,16 @@ def get_like_payload(like, recipient_fqid: str) -> dict:
             "actor":  author_fqid,
             "object": entry_fqid,
         }
+    # mediumaquamarine: nested author with "id", "object" as flat entry FQID,
+    # "id" for the like fqid
+    if "lmyaremk" in recipient_fqid:
+        return {
+            "type": "like",
+            "id": default_data.get("fqid", ""),
+            "author": _ma_author_object(like.author) if like.author else {},
+            "published": str(default_data.get("published", "")),
+            "object": (like.entry.fqid if like.entry else "").rstrip("/"),
+        }
     return dict(default_data)
 
 def get_comment_like_payload(like, recipient_fqid: str) -> dict:
@@ -186,6 +241,16 @@ def get_comment_like_payload(like, recipient_fqid: str) -> dict:
         return {
             "type":   "like-cmt",
             "actor":  author_fqid,
+            "object": comment_fqid,
+        }
+    # mediumaquamarine: same Like schema, "object" = comment FQID
+    if "lmyaremk" in recipient_fqid:
+        comment_fqid = (like.comment.fqid if hasattr(like.comment, "fqid") else "").rstrip("/")
+        return {
+            "type": "like",
+            "id": default_data.get("fqid", ""),
+            "author": _ma_author_object(like.author) if like.author else {},
+            "published": str(default_data.get("published", "")),
             "object": comment_fqid,
         }
     return dict(default_data)
@@ -272,7 +337,38 @@ def get_entry_payload_for(entry, default_data: dict, recipient_fqid: str) -> dic
             },
             "summary": f"{entry.author.display_name} created a post",
         }
-
+    # mediumaquamarine: standard Entry shape, "id" for entry fqid,
+    # nested author with "id", camelCase contentType, type "entry"
+    if "lmyaremk" in recipient_fqid:
+        author_obj = _ma_author_object(entry.author) if entry.author else {}
+        content_type = (
+            default_data.get("contentType")
+            or default_data.get("content_type")
+            or "text/plain"
+        )
+        if default_data.get("visibility") == "DELETED":
+            return {
+                "type": "entry",
+                "id": default_data.get("id", ""),
+                "title": default_data.get("title", ""),
+                "description": default_data.get("description", "") or "",
+                "content": default_data.get("content", ""),
+                "contentType": default_data.get("contentType") or default_data.get("content_type") or "text/plain",
+                "visibility": "DELETED",
+                "published": str(default_data.get("published", "")),
+                "author": author_obj,
+            }
+        return {
+            "type": "entry",
+            "id": default_data.get("id", ""),
+            "title": default_data.get("title", ""),
+            "description": default_data.get("description", "") or "",
+            "content": default_data.get("content", ""),
+            "contentType": content_type,
+            "visibility": default_data.get("visibility", "PUBLIC"),
+            "published": str(default_data.get("published", "")),
+            "author": author_obj,
+        }
     # Default: send your serializer's output as-is
     return default_data
 
@@ -300,7 +396,19 @@ def get_comment_payload_for(comment, default_data: dict, recipient_fqid: str) ->
             "comment": default_data.get("comment", ""),
             "id": default_data.get("fqid", ""),
         }
-
+    # mediumaquamarine: nested author with "id", "comment" body field,
+    # "contentType" camelCase, "entry" as flat FQID string
+    if "lmyaremk" in recipient_fqid:
+        author_obj = _ma_author_object(comment.author) if comment.author else {}
+        return {
+            "type": "comment",
+            "id": default_data.get("fqid", ""),
+            "author": author_obj,
+            "comment": default_data.get("comment", ""),
+            "contentType": default_data.get("contentType") or default_data.get("content_type") or "text/plain",
+            "published": str(default_data.get("published", "")),
+            "entry": default_data.get("entry", ""),
+        }
     # Default: send your serializer's output as-is
     return default_data
 

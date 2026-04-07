@@ -1,1179 +1,1022 @@
-# """
-# Comprehensive Django test covering:
-#   - Identity user stories
-#   - Posting user stories
-#   - Following/Friends user stories
-#   - Comments/Likes user stories
-# """
-
-# import uuid
-# #magicmock -> fake object, can configure to return whatever you want (like a fake HTTP response)
-# #patch -> temporarily replace a function/object with a fake for the duration of one test
-# from unittest.mock import MagicMock, patch
-
-# from django.contrib.auth.models import User
-# from django.test import Client, TestCase
-# from django.urls import reverse
-
-# from authors.models import Author
-# from entries.models import Comment, CommentLike, Entry, Like
-# from entries.services import (_github_event_to_entry, get_entries_for,
-#                               sync_github_activity)
-# from social.models import Follow
-# from social.services import is_following, is_friend
-
-# # ---------------------------------------------------------------------------
-# # Helpers
-# # ---------------------------------------------------------------------------
-
-# def make_user_and_author(username="alice", password="testpass123", verified=True):
-#     """Create a User + Author pair and return (user, author)."""
-#     user = User.objects.create_user(username=username, password=password)
-#     author = Author.objects.create(
-#         user=user,
-#         display_name=username.capitalize(),
-#         admin_verified=verified,
-#     )
-#     return user, author
-
-
-# def make_entry(author, title="Hello", content="World",
-#                content_type="text/plain", visibility="PUBLIC"):
-#     return Entry.objects.create(
-#         author=author,
-#         title=title,
-#         content=content,
-#         content_type=content_type,
-#         visibility=visibility,
-#     )
-
-
-# def make_comment(entry, author, content="A comment"):
-#     return Comment.objects.create(entry=entry, author=author, content=content)
-
-
-# def _make_push_event(event_id="111", repo="user/repo", commits=None, ref="refs/heads/main"):
-#     """Return a minimal PushEvent dict."""
-#     payload = {"ref": ref, "commits": commits or []}
-#     return {"id": event_id, "type": "PushEvent",
-#             "repo": {"name": repo}, "payload": payload}
-
-
-# def _make_event(event_id, etype, repo="user/repo", payload=None):
-#     return {"id": event_id, "type": etype,
-#             "repo": {"name": repo}, "payload": payload or {}}
-
-# # ===========================================================================
-# # IDENTITY TESTS
-# # ===========================================================================
-
-# class AuthorIdentityTests(TestCase):
-#     """
-#     User story: Consistent identity — UUIDs and fqid don't change after creation.
-#     User story: Multiple authors can be hosted on a single node.
-#     """
-
-#     def test_author_has_stable_uuid(self):
-#         """Serial (UUID) is assigned once and never changes."""
-#         _, author = make_user_and_author("alice")
-#         original_serial = author.serial
-
-#         author.display_name = "Alice Updated"
-#         author.save()
-
-#         author.refresh_from_db()
-#         self.assertEqual(author.serial, original_serial)
-
-#     def test_author_fqid_contains_serial(self):
-#         """fqid is built from the author's serial, making it predictable."""
-#         _, author = make_user_and_author("bob")
-#         self.assertIn(str(author.serial), author.fqid)
-
-#     def test_multiple_authors_have_unique_serials(self):
-#         """Each author on the node gets a distinct UUID."""
-#         _, a1 = make_user_and_author("carol")
-#         _, a2 = make_user_and_author("dave")
-#         self.assertNotEqual(a1.serial, a2.serial)
-
-#     def test_multiple_authors_can_exist(self):
-#         """The node can host more than one author."""
-#         for name in ("eve", "frank", "grace"):
-#             make_user_and_author(name)
-#         self.assertEqual(Author.objects.count(), 3)
-
-#     def test_entry_has_stable_uuid(self):
-#         """Entry serial never changes after creation."""
-#         _, author = make_user_and_author("hank")
-#         entry = make_entry(author)
-#         original_serial = entry.serial
-
-#         entry.title = "Updated title"
-#         entry.save()
-
-#         entry.refresh_from_db()
-#         self.assertEqual(entry.serial, original_serial)
-
-#     def test_entry_fqid_contains_author_and_entry_serials(self):
-#         """Entry fqid encodes both author and entry serials."""
-#         _, author = make_user_and_author("ivy")
-#         entry = make_entry(author)
-#         self.assertIn(str(author.serial), entry.fqid)
-#         self.assertIn(str(entry.serial), entry.fqid)
-
-
-# # ===========================================================================
-# # PUBLIC PROFILE TESTS
-# # ===========================================================================
-
-# class PublicProfileTests(TestCase):
-#     """
-#     User story: Public profile page shows author info and their public entries
-#                 (most recent first).
-#     User story: Browser-accessible profile management.
-#     """
-
-#     def setUp(self):
-#         self.client = Client()
-#         self.user, self.author = make_user_and_author("alice")
-
-#     def _profile_url(self, author=None):
-#         a = author or self.author
-#         return reverse("authors:public_profile", kwargs={"author_serial": str(a.serial)})
-
-#     def test_public_profile_returns_200(self):
-#         response = self.client.get(self._profile_url())
-#         self.assertEqual(response.status_code, 200)
-
-#     def test_public_profile_shows_display_name(self):
-#         response = self.client.get(self._profile_url())
-#         self.assertContains(response, self.author.display_name)
-
-#     def test_public_profile_shows_only_public_entries(self):
-#         pub = make_entry(self.author, title="Public Post", visibility="PUBLIC")
-#         make_entry(self.author, title="Friends Post", visibility="FRIENDS")
-#         make_entry(self.author, title="Deleted Post", visibility="DELETED")
-
-#         response = self.client.get(self._profile_url())
-#         self.assertContains(response, pub.title)
-#         self.assertNotContains(response, "Friends Post")
-#         self.assertNotContains(response, "Deleted Post")
-
-#     def test_public_profile_entries_ordered_most_recent_first(self):
-#         """Most recent entry appears before older ones."""
-#         old = make_entry(self.author, title="Old Entry")
-#         new = make_entry(self.author, title="New Entry")
-
-#         response = self.client.get(self._profile_url())
-#         content = response.content.decode()
-#         self.assertLess(content.index("New Entry"), content.index("Old Entry"))
-
-#     def test_profile_page_accessible_without_login(self):
-#         """Anonymous users can view public profiles."""
-#         response = self.client.get(self._profile_url())
-#         self.assertEqual(response.status_code, 200)
-
-
-# class EditProfileTests(TestCase):
-#     """
-#     User story: Author can edit their profile via the browser (name, description,
-#                 picture, GitHub).
-#     """
-
-#     def setUp(self):
-#         self.client = Client()
-#         self.user, self.author = make_user_and_author("alice")
-#         self.client.login(username="alice", password="testpass123")
-
-#     def _edit_url(self):
-#         return reverse("authors:edit_profile")
-
-#     def test_edit_profile_get_returns_200(self):
-#         response = self.client.get(self._edit_url())
-#         self.assertEqual(response.status_code, 200)
-
-#     def test_edit_profile_requires_login(self):
-#         self.client.logout()
-#         response = self.client.get(self._edit_url())
-#         self.assertNotEqual(response.status_code, 200)  # redirect to login
-
-#     def test_edit_profile_updates_display_name(self):
-#         self.client.post(self._edit_url(), {
-#             "display_name": "Alice Wonderland",
-#             "github": "",
-#             "profile_image": "",
-#             "description": "",
-#         })
-#         self.author.refresh_from_db()
-#         self.assertEqual(self.author.display_name, "Alice Wonderland")
-
-#     def test_edit_profile_updates_description(self):
-#         self.client.post(self._edit_url(), {
-#             "display_name": "Alice",
-#             "github": "",
-#             "profile_image": "",
-#             "description": "I love Django.",
-#         })
-#         self.author.refresh_from_db()
-#         self.assertEqual(self.author.description, "I love Django.")
-
-#     def test_edit_profile_updates_github(self):
-#         self.client.post(self._edit_url(), {
-#             "display_name": "Alice",
-#             "github": "https://github.com/alice",
-#             "profile_image": "",
-#             "description": "",
-#         })
-#         self.author.refresh_from_db()
-#         self.assertEqual(self.author.github, "https://github.com/alice")
-
-#     def test_edit_profile_invalid_github_rejected(self):
-#         response = self.client.post(self._edit_url(), {
-#             "display_name": "Alice",
-#             "github": "https://notgithub.com/alice",
-#             "profile_image": "",
-#             "description": "",
-#         })
-#         # Form should be re-rendered (200), not redirect (302)
-#         self.assertEqual(response.status_code, 200)
-#         self.author.refresh_from_db()
-#         self.assertNotEqual(self.author.github, "https://notgithub.com/alice")
-
-
-# # ===========================================================================
-# # POSTING TESTS
-# # ===========================================================================
-
-# class EntryCreateTests(TestCase):
-#     """
-#     User story: Authors can create entries via the browser.
-#     User story: Entries support plain text, CommonMark, and images.
-#     """
-
-#     def setUp(self):
-#         self.client = Client()
-#         self.user, self.author = make_user_and_author("alice")
-#         self.client.login(username="alice", password="testpass123")
-
-#     def _create_url(self):
-#         return reverse("add_entry")
-
-#     def test_create_entry_get_returns_200(self):
-#         response = self.client.get(self._create_url())
-#         self.assertEqual(response.status_code, 200)
-
-#     def test_create_entry_requires_login(self):
-#         self.client.logout()
-#         response = self.client.get(self._create_url())
-#         self.assertNotEqual(response.status_code, 200)
-
-#     def test_create_plain_text_entry(self):
-#         self.client.post(self._create_url(), {
-#             "title": "My first post",
-#             "description": "",
-#             "content_type": "text/plain",
-#             "content": "Hello world",
-#             "visibility": "PUBLIC",
-#         })
-#         self.assertTrue(Entry.objects.filter(title="My first post").exists())
-
-#     def test_create_markdown_entry(self):
-#         self.client.post(self._create_url(), {
-#             "title": "Markdown Post",
-#             "description": "",
-#             "content_type": "text/markdown",
-#             "content": "# Heading\n\nSome **bold** text",
-#             "visibility": "PUBLIC",
-#         })
-#         entry = Entry.objects.get(title="Markdown Post")
-#         self.assertEqual(entry.content_type, "text/markdown")
-
-#     def test_create_image_entry(self):
-#         self.client.post(self._create_url(), {
-#             "title": "Image Post",
-#             "description": "",
-#             "content_type": "image/png;base64",
-#             "content": "base64encodeddata==",
-#             "visibility": "PUBLIC",
-#         })
-#         entry = Entry.objects.get(title="Image Post")
-#         self.assertEqual(entry.content_type, "image/png;base64")
-
-#     def test_entry_author_is_logged_in_user(self):
-#         self.client.post(self._create_url(), {
-#             "title": "Ownership Test",
-#             "description": "",
-#             "content_type": "text/plain",
-#             "content": "Some content",
-#             "visibility": "PUBLIC",
-#         })
-#         entry = Entry.objects.get(title="Ownership Test")
-#         self.assertEqual(entry.author, self.author)
-
-#     def test_entry_model_stores_content_type(self):
-#         """Model correctly persists content_type field."""
-#         entry = make_entry(self.author, content_type="text/markdown")
-#         entry.refresh_from_db()
-#         self.assertEqual(entry.content_type, "text/markdown")
-
-
-# class EntryEditTests(TestCase):
-#     """
-#     User story: Author can edit their own entries (without delete/re-create).
-#     User story: Other authors CANNOT edit someone else's entries.
-#     """
-
-#     def setUp(self):
-#         self.client = Client()
-#         self.user, self.author = make_user_and_author("alice")
-#         self.other_user, self.other_author = make_user_and_author("bob")
-#         self.entry = make_entry(self.author, title="Original Title")
-#         self.client.login(username="alice", password="testpass123")
-
-#     def _edit_url(self, entry=None):
-#         e = entry or self.entry
-#         return reverse("entry_edit", kwargs={"serial": str(e.serial)})
-
-#     def test_edit_entry_get_returns_200_for_owner(self):
-#         response = self.client.get(self._edit_url())
-#         self.assertEqual(response.status_code, 200)
-
-#     def test_edit_entry_updates_title(self):
-#         self.client.post(self._edit_url(), {
-#             "title": "Updated Title",
-#             "description": "",
-#             "content_type": "text/plain",
-#             "content": "World",
-#             "visibility": "PUBLIC",
-#         })
-#         self.entry.refresh_from_db()
-#         self.assertEqual(self.entry.title, "Updated Title")
-
-#     def test_edit_preserves_serial(self):
-#         """Editing doesn't change the entry's UUID."""
-#         original_serial = self.entry.serial
-#         self.client.post(self._edit_url(), {
-#             "title": "New Title",
-#             "description": "",
-#             "content_type": "text/plain",
-#             "content": "New content",
-#             "visibility": "PUBLIC",
-#         })
-#         self.entry.refresh_from_db()
-#         self.assertEqual(self.entry.serial, original_serial)
-
-#     def test_other_author_cannot_edit_entry(self):
-#         """A different logged-in author receives 403 when trying to edit."""
-#         self.client.login(username="bob", password="testpass123")
-#         response = self.client.post(self._edit_url(), {
-#             "title": "Hacked Title",
-#             "description": "",
-#             "content_type": "text/plain",
-#             "content": "Hacked",
-#             "visibility": "PUBLIC",
-#         })
-#         self.assertEqual(response.status_code, 403)
-#         self.entry.refresh_from_db()
-#         self.assertEqual(self.entry.title, "Original Title")
-
-#     def test_unauthenticated_user_cannot_edit_entry(self):
-#         self.client.logout()
-#         response = self.client.post(self._edit_url(), {
-#             "title": "Hacked",
-#             "description": "",
-#             "content_type": "text/plain",
-#             "content": "Hacked",
-#             "visibility": "PUBLIC",
-#         })
-#         self.assertNotEqual(response.status_code, 200)
-#         self.entry.refresh_from_db()
-#         self.assertEqual(self.entry.title, "Original Title")
-
-
-# class EntryDeleteTests(TestCase):
-#     """
-#     User story: Author can delete their own entries.
-#     User story: Other authors CANNOT delete someone else's entries.
-#     """
-
-#     def setUp(self):
-#         self.client = Client()
-#         self.user, self.author = make_user_and_author("alice")
-#         self.other_user, self.other_author = make_user_and_author("bob")
-#         self.entry = make_entry(self.author)
-#         self.client.login(username="alice", password="testpass123")
-
-#     def _delete_url(self, entry=None):
-#         e = entry or self.entry
-#         return reverse("entry_delete", kwargs={"serial": str(e.serial)})
-
-#     def test_owner_can_soft_delete_entry(self):
-#         self.client.post(self._delete_url())
-#         self.entry.refresh_from_db()
-#         self.assertEqual(self.entry.visibility, "DELETED")
-
-#     def test_other_author_cannot_delete_entry(self):
-#         self.client.login(username="bob", password="testpass123")
-#         response = self.client.post(self._delete_url())
-#         self.assertEqual(response.status_code, 403)
-#         self.entry.refresh_from_db()
-#         self.assertNotEqual(self.entry.visibility, "DELETED")
-
-#     def test_delete_confirmation_page_renders(self):
-#         response = self.client.get(self._delete_url())
-#         self.assertEqual(response.status_code, 200)
-
-
-# class EntryDetailTests(TestCase):
-#     """
-#     User story: Entry detail page is accessible via a stable URL.
-#     User story: Friends-only entries are hidden from non-friends.
-#     """
-
-#     def setUp(self):
-#         self.client = Client()
-#         self.user, self.author = make_user_and_author("alice")
-#         self.other_user, self.other_author = make_user_and_author("bob")
-
-#     def _detail_url(self, entry):
-#         return reverse("entry_detail", kwargs={"serial": str(entry.serial)})
-
-#     def test_public_entry_visible_to_anonymous(self):
-#         entry = make_entry(self.author, visibility="PUBLIC")
-#         response = self.client.get(self._detail_url(entry))
-#         self.assertEqual(response.status_code, 200)
-
-#     def test_friends_entry_hidden_from_non_friend(self):
-#         entry = make_entry(self.author, visibility="FRIENDS")
-#         self.client.login(username="bob", password="testpass123")
-#         response = self.client.get(self._detail_url(entry))
-#         self.assertEqual(response.status_code, 403)
-
-#     def test_friends_entry_visible_to_owner(self):
-#         entry = make_entry(self.author, visibility="FRIENDS")
-#         self.client.login(username="alice", password="testpass123")
-#         response = self.client.get(self._detail_url(entry))
-#         self.assertEqual(response.status_code, 200)
-
-#     def test_deleted_entry_hidden_from_other_author(self):
-#         entry = make_entry(self.author, visibility="DELETED")
-#         self.client.login(username="bob", password="testpass123")
-#         response = self.client.get(self._detail_url(entry))
-#         self.assertEqual(response.status_code, 403)
-
-
-# # ===========================================================================
-# # ENTRY FEED / VISIBILITY SERVICE TESTS
-# # ===========================================================================
-
-# class EntryFeedTests(TestCase):
-#     """
-#     Verifies get_entries_for() returns the correct set of entries based on
-#     follow/friend relationships.
-#     """
-
-#     def setUp(self):
-#         _, self.alice = make_user_and_author("alice")
-#         _, self.bob = make_user_and_author("bob")
-#         _, self.carol = make_user_and_author("carol")
-
-#         # Alice follows Bob (accepted)
-#         Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
-
-#         # Bob and Carol are friends (mutual follows)
-#         Follow.objects.create(actor=self.bob, target=self.carol, status="ACCEPTED")
-#         Follow.objects.create(actor=self.carol, target=self.bob, status="ACCEPTED")
-
-#     def test_alice_sees_bobs_public_entries(self):
-#         entry = make_entry(self.bob, title="Bob Public", visibility="PUBLIC")
-#         feed = get_entries_for(self.alice)
-#         self.assertIn(entry, feed)
-
-#     def test_alice_sees_bobs_unlisted_entries_because_she_follows(self):
-#         entry = make_entry(self.bob, title="Bob Unlisted", visibility="UNLISTED")
-#         feed = get_entries_for(self.alice)
-#         self.assertIn(entry, feed)
-
-#     def test_alice_cannot_see_bobs_friends_only_entries(self):
-#         """Alice follows Bob but Bob doesn't follow Alice, so they aren't friends."""
-#         entry = make_entry(self.bob, title="Bob Friends", visibility="FRIENDS")
-#         feed = get_entries_for(self.alice)
-#         self.assertNotIn(entry, feed)
-
-#     def test_bob_sees_carol_friends_entry_because_mutual_follow(self):
-#         entry = make_entry(self.carol, title="Carol Friends", visibility="FRIENDS")
-#         feed = get_entries_for(self.bob)
-#         self.assertIn(entry, feed)
-
-#     def test_alice_cannot_see_carols_friends_entry(self):
-#         entry = make_entry(self.carol, title="Carol Private", visibility="FRIENDS")
-#         feed = get_entries_for(self.alice)
-#         self.assertNotIn(entry, feed)
-
-#     def test_author_sees_their_own_friends_entries(self):
-#         entry = make_entry(self.alice, title="My Own Friends Post", visibility="FRIENDS")
-#         feed = get_entries_for(self.alice)
-#         self.assertIn(entry, feed)
-
-
-# # ===========================================================================
-# # FOLLOWING / FRIENDS TESTS
-# # ===========================================================================
-
-# class FollowTests(TestCase):
-#     """
-#     User story: Follow/unfollow local authors.
-#     User story: Approve or deny follow requests.
-#     User story: Know about follow requests.
-#     User story: Mutual follows create friendship.
-#     """
-
-#     def setUp(self):
-#         self.client = Client()
-#         self.user_a, self.alice = make_user_and_author("alice")
-#         self.user_b, self.bob = make_user_and_author("bob")
-
-#     # -- Sending follow requests --
-
-#     def test_author_can_send_follow_request(self):
-#         self.client.login(username="alice", password="testpass123")
-#         self.client.post(
-#             reverse("follow",
-#                     kwargs={"author_serial": str(self.bob.serial)})
-#         )
-#         follow = Follow.objects.filter(actor=self.alice, target=self.bob).first()
-#         self.assertIsNotNone(follow)
-#         self.assertEqual(follow.status, "PENDING")
-
-#     def test_author_cannot_follow_themselves(self):
-#         self.client.login(username="alice", password="testpass123")
-#         self.client.post(
-#             reverse("follow",
-#                     kwargs={"author_serial": str(self.alice.serial)})
-#         )
-#         self.assertFalse(
-#             Follow.objects.filter(actor=self.alice, target=self.alice).exists()
-#         )
-
-#     # -- Approving / rejecting --
-
-#     def test_target_can_approve_follow_request(self):
-#         follow = Follow.objects.create(actor=self.alice, target=self.bob, status="PENDING")
-#         self.client.login(username="bob", password="testpass123")
-#         self.client.post(
-#             reverse("approve_follow", kwargs={"follow_id": str(follow.id)})
-#         )
-#         follow.refresh_from_db()
-#         self.assertEqual(follow.status, "ACCEPTED")
-
-#     def test_target_can_reject_follow_request(self):
-#         follow = Follow.objects.create(actor=self.alice, target=self.bob, status="PENDING")
-#         self.client.login(username="bob", password="testpass123")
-#         self.client.post(
-#             reverse("reject_follow", kwargs={"follow_id": str(follow.id)})
-#         )
-#         follow.refresh_from_db()
-#         self.assertEqual(follow.status, "REJECTED")
-
-#     def test_non_target_cannot_approve_follow_request(self):
-#         """Alice cannot approve her own follow request."""
-#         follow = Follow.objects.create(actor=self.alice, target=self.bob, status="PENDING")
-#         self.client.login(username="alice", password="testpass123")
-#         self.client.post(
-#             reverse("approve_follow", kwargs={"follow_id": str(follow.id)})
-#         )
-#         follow.refresh_from_db()
-#         self.assertEqual(follow.status, "PENDING")  # unchanged
-
-#     # -- Follow requests list --
-
-#     def test_follow_requests_page_shows_pending_requests(self):
-#         Follow.objects.create(actor=self.alice, target=self.bob, status="PENDING")
-#         self.client.login(username="bob", password="testpass123")
-#         response = self.client.get(reverse("follow_requests"))
-#         self.assertContains(response, self.alice.display_name)
-
-#     def test_follow_requests_page_requires_login(self):
-#         response = self.client.get(reverse("follow_requests"))
-#         self.assertNotEqual(response.status_code, 200)
-
-#     # -- Unfollowing --
-
-#     def test_author_can_unfollow(self):
-#         Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
-#         self.client.login(username="alice", password="testpass123")
-#         self.client.post(
-#             reverse("unfollow",
-#                     kwargs={"author_serial": str(self.bob.serial)})
-#         )
-#         self.assertFalse(
-#             Follow.objects.filter(actor=self.alice, target=self.bob).exists()
-#         )
-
-#     # -- is_following / is_friend service functions --
-
-#     def test_is_following_true_when_accepted(self):
-#         Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
-#         self.assertTrue(is_following(self.alice, self.bob))
-
-#     def test_is_following_false_when_pending(self):
-#         Follow.objects.create(actor=self.alice, target=self.bob, status="PENDING")
-#         self.assertFalse(is_following(self.alice, self.bob))
-
-#     def test_is_following_false_when_rejected(self):
-#         Follow.objects.create(actor=self.alice, target=self.bob, status="REJECTED")
-#         self.assertFalse(is_following(self.alice, self.bob))
-
-#     def test_mutual_follow_means_friends(self):
-#         Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
-#         Follow.objects.create(actor=self.bob, target=self.alice, status="ACCEPTED")
-#         self.assertTrue(is_friend(self.alice, self.bob))
-#         self.assertTrue(is_friend(self.bob, self.alice))
-
-#     def test_one_way_follow_is_not_friendship(self):
-#         Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
-#         self.assertFalse(is_friend(self.alice, self.bob))
-
-#     def test_unfollowing_ends_friendship(self):
-#         Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
-#         Follow.objects.create(actor=self.bob, target=self.alice, status="ACCEPTED")
-#         self.assertTrue(is_friend(self.alice, self.bob))
-
-#         # Alice unfollows Bob
-#         Follow.objects.filter(actor=self.alice, target=self.bob).delete()
-#         self.assertFalse(is_friend(self.alice, self.bob))
-#         self.assertFalse(is_friend(self.bob, self.alice))
-
-#     def test_friends_can_see_each_others_friends_only_entries(self):
-#         """End-to-end: mutual friends see FRIENDS entries in their feed."""
-#         Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
-#         Follow.objects.create(actor=self.bob, target=self.alice, status="ACCEPTED")
-
-#         bob_entry = make_entry(self.bob, title="Friends Only", visibility="FRIENDS")
-#         feed = get_entries_for(self.alice)
-#         self.assertIn(bob_entry, feed)
-
-
-# # ===========================================================================
-# # COMMENTS TESTS
-# # ===========================================================================
-
-# class CommentTests(TestCase):
-#     """
-#     User story: Authors can comment on accessible entries.
-#     User story: Friends-only entry comments visible only to friends.
-#     """
-
-#     def setUp(self):
-#         self.client = Client()
-#         self.user_a, self.alice = make_user_and_author("alice")
-#         self.user_b, self.bob = make_user_and_author("bob")
-#         self.user_c, self.carol = make_user_and_author("carol")
-
-#     def _comment_url(self, entry):
-#         return reverse("entry_comment", kwargs={"serial": str(entry.serial)})
-
-#     def _detail_url(self, entry):
-#         return reverse("entry_detail", kwargs={"serial": str(entry.serial)})
-
-#     def test_author_can_comment_on_public_entry(self):
-#         entry = make_entry(self.alice, visibility="PUBLIC")
-#         self.client.login(username="bob", password="testpass123")
-#         self.client.post(self._comment_url(entry), {"content": "Nice post!"})
-#         self.assertTrue(Comment.objects.filter(entry=entry, author=self.bob).exists())
-
-#     def test_comment_appears_on_entry_detail(self):
-#         entry = make_entry(self.alice, visibility="PUBLIC")
-#         Comment.objects.create(entry=entry, author=self.bob, content="Great!")
-#         self.client.login(username="alice", password="testpass123")
-#         response = self.client.get(self._detail_url(entry))
-#         self.assertContains(response, "Great!")
-
-#     def test_friends_entry_comments_not_visible_to_non_friend(self):
-#         """
-#         Carol is not friends with Alice; she cannot access the friends-only
-#         entry at all, so comments are hidden from her.
-#         """
-#         entry = make_entry(self.alice, visibility="FRIENDS")
-#         Comment.objects.create(entry=entry, author=self.bob, content="Secret comment")
-
-#         self.client.login(username="carol", password="testpass123")
-#         response = self.client.get(self._detail_url(entry))
-#         self.assertEqual(response.status_code, 403)
-
-#     def test_friends_entry_comments_visible_to_friend(self):
-#         """
-#         Bob is mutual friends with Alice; he can see the entry and its comments.
-#         """
-#         Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
-#         Follow.objects.create(actor=self.bob, target=self.alice, status="ACCEPTED")
-
-#         entry = make_entry(self.alice, visibility="FRIENDS")
-#         Comment.objects.create(entry=entry, author=self.alice, content="Friends comment")
-
-#         self.client.login(username="bob", password="testpass123")
-#         response = self.client.get(self._detail_url(entry))
-#         self.assertEqual(response.status_code, 200)
-#         self.assertContains(response, "Friends comment")
-
-
-# # ===========================================================================
-# # LIKES TESTS
-# # ===========================================================================
-
-# class LikeTests(TestCase):
-#     """
-#     User story: Authors can like entries.
-#     User story: Like count is visible on public entries.
-#     User story: Liking again un-likes the entry (toggle).
-#     """
-
-#     def setUp(self):
-#         self.client = Client()
-#         self.user_a, self.alice = make_user_and_author("alice")
-#         self.user_b, self.bob = make_user_and_author("bob")
-
-#     def _like_url(self, entry):
-#         return reverse("entry_like", kwargs={"serial": str(entry.serial)})
-
-#     def _detail_url(self, entry):
-#         return reverse("entry_detail", kwargs={"serial": str(entry.serial)})
-
-#     def test_author_can_like_entry(self):
-#         entry = make_entry(self.alice, visibility="PUBLIC")
-#         self.client.login(username="bob", password="testpass123")
-#         response = self.client.post(self._like_url(entry))
-#         self.assertEqual(response.status_code, 200)
-#         self.assertTrue(Like.objects.filter(entry=entry, author=self.bob).exists())
-
-#     def test_like_response_contains_count(self):
-#         entry = make_entry(self.alice, visibility="PUBLIC")
-#         self.client.login(username="bob", password="testpass123")
-#         response = self.client.post(self._like_url(entry))
-#         data = response.json()
-#         self.assertIn("count", data)
-#         self.assertEqual(data["count"], 1)
-
-#     def test_liking_twice_removes_like(self):
-#         """Second POST to the like endpoint acts as an un-like."""
-#         entry = make_entry(self.alice, visibility="PUBLIC")
-#         self.client.login(username="bob", password="testpass123")
-#         self.client.post(self._like_url(entry))   # like
-#         response = self.client.post(self._like_url(entry))  # unlike
-#         data = response.json()
-#         self.assertFalse(data["liked"])
-#         self.assertFalse(Like.objects.filter(entry=entry, author=self.bob).exists())
-
-#     def test_like_count_visible_on_entry_detail(self):
-#         entry = make_entry(self.alice, visibility="PUBLIC")
-#         Like.objects.create(entry=entry, author=self.bob)
-#         self.client.login(username="alice", password="testpass123")
-#         response = self.client.get(self._detail_url(entry))
-#         self.assertContains(response, "1")  # like count appears somewhere
-
-#     def test_duplicate_like_not_created(self):
-#         """Database-level unique_together prevents duplicate likes."""
-#         entry = make_entry(self.alice, visibility="PUBLIC")
-#         Like.objects.create(entry=entry, author=self.bob)
-#         with self.assertRaises(Exception):
-#             Like.objects.create(entry=entry, author=self.bob)
-
-#     def test_unauthenticated_user_cannot_like(self):
-#         entry = make_entry(self.alice, visibility="PUBLIC")
-#         response = self.client.post(self._like_url(entry))
-#         self.assertNotEqual(response.status_code, 200)
-
-
-# # ===========================================================================
-# # SIGNUP / ADMIN VERIFICATION TESTS
-# # ===========================================================================
-
-# class SignupTests(TestCase):
-#     """
-#     User story: New author accounts require admin verification before login.
-#     User story: Node admin can verify/host multiple authors.
-#     """
-
-#     def _signup_url(self):
-#         return reverse("authors:signup")
-
-#     def test_signup_creates_user_and_author(self):
-#         self.client.post(self._signup_url(), {
-#             "username": "newuser",
-#             "password1": "complexpass99!",
-#             "password2": "complexpass99!",
-#             "display_name": "New User",
-#             "github": "",
-#             "profile_image": "",
-#             "description": "",
-#         })
-#         self.assertTrue(User.objects.filter(username="newuser").exists())
-#         user = User.objects.get(username="newuser")
-#         self.assertTrue(Author.objects.filter(user=user).exists())
-
-#     def test_new_author_is_not_admin_verified(self):
-#         self.client.post(self._signup_url(), {
-#             "username": "newuser",
-#             "password1": "complexpass99!",
-#             "password2": "complexpass99!",
-#             "display_name": "New User",
-#             "github": "",
-#             "profile_image": "",
-#             "description": "",
-#         })
-#         user = User.objects.get(username="newuser")
-#         author = Author.objects.get(user=user)
-#         self.assertFalse(author.admin_verified)
-
-#     def test_unverified_author_cannot_log_in(self):
-#         self.client.post(self._signup_url(), {
-#             "username": "newuser",
-#             "password1": "complexpass99!",
-#             "password2": "complexpass99!",
-#             "display_name": "New User",
-#             "github": "",
-#             "profile_image": "",
-#             "description": "",
-#         })
-#         login_url = reverse("login")
-#         response = self.client.post(login_url, {
-#             "username": "newuser",
-#             "password": "complexpass99!",
-#         })
-#         # Should not redirect to a success page
-#         self.assertFalse(response.wsgi_request.user.is_authenticated)
-
-#     def test_verified_author_can_log_in(self):
-#         user, author = make_user_and_author("verifieduser", verified=True)
-#         login_url = reverse("login")
-#         self.client.post(login_url, {
-#             "username": "verifieduser",
-#             "password": "testpass123",
-#         })
-#         # Just verify the login form itself won't raise for a verified user
-#         self.assertTrue(Author.objects.get(user=user).admin_verified)
-
-
-# # ===========================================================================
-# # COMMENT LIKES TESTS
-# # ===========================================================================
-
-# class CommentLikeTests(TestCase):
-#     """
-#     User story: Authors can like comments.
-#     User story: Liking a comment again un-likes it (toggle).
-#     User story: Comment like count is visible on the entry detail page.
-#     """
-
-#     def setUp(self):
-#         self.client = Client()
-#         self.user_a, self.alice = make_user_and_author("alice")
-#         self.user_b, self.bob = make_user_and_author("bob")
-#         self.entry = make_entry(self.alice, visibility="PUBLIC")
-#         self.comment = make_comment(self.entry, self.alice, content="Nice entry!")
-
-#     def _like_url(self, comment=None):
-#         c = comment or self.comment
-#         return reverse("comment_like", kwargs={"serial": str(c.serial)})
-
-#     def _detail_url(self, entry=None):
-#         e = entry or self.entry
-#         return reverse("entry_detail", kwargs={"serial": str(e.serial)})
-
-#     # like is created in DB
-#     def test_authenticated_user_can_like_comment(self):
-#         self.client.login(username="bob", password="testpass123")
-#         response = self.client.post(self._like_url())
-#         self.assertEqual(response.status_code, 200)
-#         self.assertTrue(
-#             CommentLike.objects.filter(comment=self.comment, author=self.bob).exists()
-#         )
-
-#     # json response shape & values
-#     def test_like_response_is_json_with_liked_and_count(self):
-#         self.client.login(username="bob", password="testpass123")
-#         response = self.client.post(self._like_url())
-#         data = response.json()
-#         self.assertIn("liked", data)
-#         self.assertIn("count", data)
-#         self.assertTrue(data["liked"])
-#         self.assertEqual(data["count"], 1)
-
-#     # toggle behaviour (unlike)
-#     def test_liking_twice_removes_like(self):
-#         """Second POST to the comment like endpoint acts as an un-like."""
-#         self.client.login(username="bob", password="testpass123")
-#         self.client.post(self._like_url())           # like
-#         response = self.client.post(self._like_url())  # unlike
-#         data = response.json()
-#         self.assertFalse(data["liked"])
-#         self.assertEqual(data["count"], 0)
-#         self.assertFalse(
-#             CommentLike.objects.filter(comment=self.comment, author=self.bob).exists()
-#         )
-
-#     # multiple distinct likes
-#     def test_like_count_increments_per_unique_author(self):
-#         """Each distinct author adds one to the count."""
-#         CommentLike.objects.create(comment=self.comment, author=self.alice)
-#         CommentLike.objects.create(comment=self.comment, author=self.bob)
-#         self.assertEqual(self.comment.likes.count(), 2)
-
-#     # unique_together DB constraint
-#     def test_duplicate_like_not_created(self):
-#         """unique_together prevents the same author liking a comment twice."""
-#         CommentLike.objects.create(comment=self.comment, author=self.bob)
-#         with self.assertRaises(Exception):
-#             CommentLike.objects.create(comment=self.comment, author=self.bob)
-
-#     # auth required to like
-#     def test_unauthenticated_user_cannot_like_comment(self):
-#         response = self.client.post(self._like_url())
-#         self.assertNotEqual(response.status_code, 200)
-#         self.assertFalse(CommentLike.objects.exists())
-
-#     # post-only endpoint
-#     def test_get_request_to_like_endpoint_is_rejected(self):
-#         """Only POST is accepted; GET should return 403."""
-#         self.client.login(username="bob", password="testpass123")
-#         response = self.client.get(self._like_url())
-#         self.assertEqual(response.status_code, 403)
-
-#     # self-like allowed
-#     def test_author_can_like_their_own_comment(self):
-#         self.client.login(username="alice", password="testpass123")
-#         response = self.client.post(self._like_url())
-#         self.assertEqual(response.status_code, 200)
-#         self.assertTrue(
-#             CommentLike.objects.filter(comment=self.comment, author=self.alice).exists()
-#         )
-
-#     # count renders in template
-#     def test_comment_like_count_visible_on_entry_detail(self):
-#         """Like count renders on the entry detail page."""
-#         CommentLike.objects.create(comment=self.comment, author=self.bob)
-#         self.client.login(username="alice", password="testpass123")
-#         response = self.client.get(self._detail_url())
-#         self.assertContains(response, "1")
-
-#     # cascade delete
-#     def test_deleting_comment_removes_its_likes(self):
-#         """CommentLike is cascade-deleted when the comment is deleted."""
-#         CommentLike.objects.create(comment=self.comment, author=self.bob)
-#         self.assertEqual(CommentLike.objects.count(), 1)
-#         self.comment.delete()
-#         self.assertEqual(CommentLike.objects.count(), 0)
-
-
-# # ===========================================================================
-# # GITHUB ACTIVITY TESTS
-# # ===========================================================================
-
-# class GithubEventToEntryTests(TestCase):
-#     """Unit tests for _github_event_to_entry helper (no HTTP calls)."""
-
-#     def test_push_event_with_commits(self):
-#         event = _make_push_event(
-#             commits=[{"message": "fix: typo"}, {"message": "feat: new thing"}]
-#         )
-#         title, content = _github_event_to_entry(event)
-#         self.assertIn("2 commit", title)
-#         self.assertIn("user/repo", title)
-#         self.assertIn("fix: typo", content)
-
-#     def test_push_event_without_commits_uses_branch(self):
-#         event = _make_push_event(commits=[], ref="refs/heads/dev")
-#         title, content = _github_event_to_entry(event)
-#         self.assertIn("dev", title)
-#         self.assertIn("user/repo", title)
-
-#     def test_create_event(self):
-#         payload = {"ref_type": "branch", "ref": "feature-x"}
-#         event = _make_event("2", "CreateEvent", payload=payload)
-#         title, content = _github_event_to_entry(event)
-#         self.assertIn("branch", title)
-#         self.assertIn("feature-x", title)
-
-#     def test_pull_request_event(self):
-#         payload = {
-#             "action": "opened",
-#             "pull_request": {"title": "My PR", "html_url": "https://github.com/pr/1", "number": 42},
-#         }
-#         event = _make_event("3", "PullRequestEvent", payload=payload)
-#         title, _ = _github_event_to_entry(event)
-#         self.assertIn("Opened", title)
-#         self.assertIn("42", title)
-#         self.assertIn("My PR", title)
-
-#     def test_issues_event(self):
-#         payload = {
-#             "action": "closed",
-#             "issue": {"title": "Bug report", "html_url": "https://github.com/issue/5", "number": 5},
-#         }
-#         event = _make_event("4", "IssuesEvent", payload=payload)
-#         title, _ = _github_event_to_entry(event)
-#         self.assertIn("Closed", title)
-#         self.assertIn("5", title)
-
-#     def test_watch_event(self):
-#         event = _make_event("5", "WatchEvent", repo="someone/cool-lib")
-#         title, _ = _github_event_to_entry(event)
-#         self.assertIn("Starred", title)
-#         self.assertIn("someone/cool-lib", title)
-
-#     def test_fork_event(self):
-#         payload = {"forkee": {"full_name": "me/cool-lib"}}
-#         event = _make_event("6", "ForkEvent", repo="someone/cool-lib", payload=payload)
-#         title, _ = _github_event_to_entry(event)
-#         self.assertIn("Forked", title)
-#         self.assertIn("me/cool-lib", title)
-
-#     def test_release_event(self):
-#         payload = {"release": {"tag_name": "v1.0.0", "html_url": "https://github.com/rel/1"}}
-#         event = _make_event("7", "ReleaseEvent", payload=payload)
-#         title, _ = _github_event_to_entry(event)
-#         self.assertIn("v1.0.0", title)
-
-#     def test_delete_event(self):
-#         payload = {"ref_type": "branch", "ref": "old-branch"}
-#         event = _make_event("8", "DeleteEvent", payload=payload)
-#         title, _ = _github_event_to_entry(event)
-#         self.assertIn("Deleted", title)
-#         self.assertIn("old-branch", title)
-
-#     def test_unknown_event_returns_empty(self):
-#         event = _make_event("9", "SomeWeirdEvent")
-#         title, content = _github_event_to_entry(event)
-#         self.assertEqual(title, "")
-#         self.assertEqual(content, "")
-
-#     def test_returns_markdown_link_for_repo(self):
-#         event = _make_event("10", "WatchEvent", repo="org/proj")
-#         title, _ = _github_event_to_entry(event)
-#         self.assertIn("https://github.com/org/proj", title)
-
-
-# class SyncGithubActivityTests(TestCase):
-#     """Integration-style tests for sync_github_activity (requests mocked)."""
-
-#     def setUp(self):
-#         self.user, self.author = make_user_and_author("gh_user")
-#         self.author.github = "https://github.com/gh_user"
-#         self.author.save()
-
-#     def _mock_response(self, events):
-#         mock_resp = MagicMock()
-#         mock_resp.status_code = 200
-#         mock_resp.json.return_value = events
-#         return mock_resp
-
-#     # @patch -> replaces requests.get inside entries/services.py with a MagicMock
-#     # passes that mock in as the extra argument (mock_get)
-#     # restores the real requests.get after the test finishes
-#     @patch("entries.services.requests.get")
-#     def test_creates_entry_for_new_push_event(self, mock_get):
-#         events = [_make_push_event("evt1", commits=[{"message": "init commit"}])]
-#         mock_get.return_value = self._mock_response(events)
-
-#         sync_github_activity(self.author)
-
-#         self.assertEqual(Entry.objects.filter(github_event_id="evt1").count(), 1)
-#         entry = Entry.objects.get(github_event_id="evt1")
-#         self.assertEqual(entry.visibility, "PUBLIC")
-#         self.assertEqual(entry.content_type, "text/markdown")
-#         self.assertEqual(entry.author, self.author)
-
-#     @patch("entries.services.requests.get")
-#     def test_does_not_duplicate_existing_event(self, mock_get):
-#         Entry.objects.create(
-#             author=self.author, title="old", content="old",
-#             content_type="text/markdown", visibility="PUBLIC",
-#             github_event_id="evt_dup",
-#         )
-#         events = [_make_push_event("evt_dup", commits=[{"message": "dup commit"}])]
-#         mock_get.return_value = self._mock_response(events)
-
-#         sync_github_activity(self.author)
-
-#         self.assertEqual(Entry.objects.filter(github_event_id="evt_dup").count(), 1)
-
-#     @patch("entries.services.requests.get")
-#     def test_skips_author_with_no_github(self, mock_get):
-#         self.author.github = ""
-#         self.author.save()
-
-#         sync_github_activity(self.author)
-
-#         mock_get.assert_not_called()
-#         self.assertFalse(Entry.objects.filter(github_event_id__gt="").exists())
-
-#     @patch("entries.services.requests.get")
-#     def test_handles_non_200_response_gracefully(self, mock_get):
-#         mock_resp = MagicMock()
-#         mock_resp.status_code = 403
-#         mock_get.return_value = mock_resp
-
-#         sync_github_activity(self.author)  # should not raise
-
-#         self.assertFalse(Entry.objects.filter(github_event_id__gt="").exists())
-
-#     @patch("entries.services.requests.get")
-#     def test_handles_network_error_gracefully(self, mock_get):
-#         mock_get.side_effect = Exception("network error")
-
-#         sync_github_activity(self.author)  # should not raise
-
-#         self.assertFalse(Entry.objects.filter(github_event_id__gt="").exists())
-
-#     @patch("entries.services.requests.get")
-#     def test_skips_unknown_event_type(self, mock_get):
-#         events = [_make_event("evt_unk", "UnknownEvent")]
-#         mock_get.return_value = self._mock_response(events)
-
-#         sync_github_activity(self.author)
-
-#         self.assertFalse(Entry.objects.filter(github_event_id="evt_unk").exists())
-
-#     @patch("entries.services.requests.get")
-#     def test_imports_multiple_events(self, mock_get):
-#         events = [
-#             _make_push_event("e1", commits=[{"message": "commit A"}]),
-#             _make_event("e2", "WatchEvent", repo="other/repo"),
-#             _make_event("e3", "CreateEvent", payload={"ref_type": "branch", "ref": "main"}),
-#         ]
-#         mock_get.return_value = self._mock_response(events)
-
-#         sync_github_activity(self.author)
-
-#         self.assertEqual(Entry.objects.filter(github_event_id__in=["e1", "e2", "e3"]).count(), 3)
-
-#     @patch("entries.services.cache")
-#     @patch("entries.services.requests.get")
-#     def test_cache_throttle_prevents_second_sync(self, mock_get, mock_cache):
-#         # Simulate cache hit on second call
-#         mock_cache.get.return_value = True
-
-#         sync_github_activity(self.author)
-
-#         mock_get.assert_not_called()
-
-#     @patch("entries.services.requests.get")
-#     def test_username_extracted_from_github_url(self, mock_get):
-#         self.author.github = "https://github.com/myusername/"
-#         self.author.save()
-#         mock_get.return_value = self._mock_response([])
-
-#         sync_github_activity(self.author)
-
-#         call_url = mock_get.call_args[0][0]
-#         self.assertIn("myusername", call_url)
-
-#     @patch("entries.services.requests.get")
-#     def test_push_event_without_commits_still_creates_entry(self, mock_get):
-#         events = [_make_push_event("evt_nc", commits=[], ref="refs/heads/feature")]
-#         mock_get.return_value = self._mock_response(events)
-
-#         sync_github_activity(self.author)
-
-#         self.assertEqual(Entry.objects.filter(github_event_id="evt_nc").count(), 1)
-#         entry = Entry.objects.get(github_event_id="evt_nc")
-#         self.assertIn("feature", entry.title)
+"""
+Comprehensive unit/service tests for social_distribution.
+
+Covers:
+  - Author model (identity, UUID stability, fqid)
+  - Entry model (fqid auto-generation, visibility, serial stability)
+  - Comment model (fqid auto-generation, ordering)
+  - Like model (fqid auto-generation, duplicate prevention)
+  - CommentLike model (fqid auto-generation, object field)
+  - Follow model (unique_together, status transitions)
+  - Social services (is_following, is_friend, get_followers, etc.)
+  - Entry services (get_entries_for visibility rules, pagination helpers)
+  - GitHub event parsing (_github_event_to_entry, all event types)
+  - GitHub activity sync (sync_github_activity — mocked HTTP)
+
+Run with:
+    python manage.py test tests_full
+"""
+
+import uuid
+from unittest.mock import MagicMock, patch
+
+from django.contrib.auth.models import User
+from django.test import TestCase
+
+from authors.models import Author
+from entries.models import Comment, CommentLike, Entry, Like
+from entries.services import (
+    _github_event_to_entry,
+    get_entries_for,
+    get_friends_author_access,
+    get_public_author_access,
+    get_unlisted_author_access,
+    sync_github_activity,
+)
+from social.models import Follow
+from social.services import (
+    get_follow_requests,
+    get_followers,
+    get_followings,
+    get_friends_of,
+    is_following,
+    is_friend,
+)
+
+TEST_HOST = "http://testserver/api"
+
+
+# ---------------------------------------------------------------------------
+# Shared helpers
+# ---------------------------------------------------------------------------
+
+def make_user_and_author(username="alice", password="testpass123", verified=True):
+    """Create a User + Author pair. Returns (user, author)."""
+    user = User.objects.create_user(username=username, password=password)
+    author = Author(
+        user=user,
+        display_name=username.capitalize(),
+        admin_verified=verified,
+    )
+    author.fqid = f"{TEST_HOST}/authors/{author.serial}"
+    author.save()
+    return user, author
+
+
+def make_entry(author, title="Hello", content="World",
+               content_type="text/plain", visibility="PUBLIC"):
+    entry = Entry(author=author, title=title, content=content,
+                  content_type=content_type, visibility=visibility)
+    entry.save()
+    return entry
+
+
+def make_comment(entry, author, content="A comment"):
+    comment = Comment(entry=entry, author=author, content=content)
+    comment.save()
+    return comment
+
+
+def make_follow(actor, target, status="ACCEPTED"):
+    return Follow.objects.create(actor=actor, target=target, status=status)
+
+
+# ===========================================================================
+# AUTHOR MODEL TESTS
+# ===========================================================================
+
+class AuthorModelTests(TestCase):
+    """UUID stability and fqid correctness."""
+
+    def test_author_has_uuid_serial(self):
+        _, author = make_user_and_author("alice")
+        self.assertIsInstance(author.serial, uuid.UUID)
+
+    def test_author_serial_stable_after_update(self):
+        _, author = make_user_and_author("alice")
+        original = author.serial
+        author.display_name = "Alice Updated"
+        author.save()
+        author.refresh_from_db()
+        self.assertEqual(author.serial, original)
+
+    def test_author_fqid_contains_serial(self):
+        _, author = make_user_and_author("bob")
+        self.assertIn(str(author.serial), author.fqid)
+
+    def test_multiple_authors_have_unique_serials(self):
+        _, a1 = make_user_and_author("carol")
+        _, a2 = make_user_and_author("dave")
+        self.assertNotEqual(a1.serial, a2.serial)
+
+    def test_multiple_authors_exist_independently(self):
+        for name in ("eve", "frank", "grace"):
+            make_user_and_author(name)
+        self.assertEqual(Author.objects.filter(is_remote=False).count(), 3)
+
+    def test_author_save_requires_fqid(self):
+        user = User.objects.create_user(username="nofqid", password="pass")
+        author = Author(user=user, display_name="NoFqid")
+        with self.assertRaises(ValueError):
+            author.save()
+
+    def test_author_fqid_unique_constraint(self):
+        user1 = User.objects.create_user(username="x1", password="pass")
+        user2 = User.objects.create_user(username="x2", password="pass")
+        fqid = "http://example.com/api/authors/shared-fqid"
+        a1 = Author(user=user1, display_name="X1", fqid=fqid)
+        a1.save()
+        a2 = Author(user=user2, display_name="X2", fqid=fqid)
+        with self.assertRaises(Exception):
+            a2.save()
+
+    def test_author_is_remote_defaults_false(self):
+        _, author = make_user_and_author("local_user")
+        self.assertFalse(author.is_remote)
+
+    def test_remote_author_can_be_created(self):
+        user = User.objects.create_user(username="ghost", password="x")
+        fqid = "http://remote.example.com/api/authors/some-uuid"
+        author = Author(user=user, display_name="Remote", fqid=fqid, is_remote=True)
+        author.save()
+        self.assertTrue(author.is_remote)
+
+    def test_author_str(self):
+        _, author = make_user_and_author("zara")
+        self.assertEqual(str(author), "Zara")
+
+    def test_author_admin_verified_defaults_false(self):
+        user = User.objects.create_user(username="unverified", password="pass")
+        fqid = f"{TEST_HOST}/authors/{uuid.uuid4()}"
+        author = Author(user=user, display_name="Unverified", fqid=fqid)
+        author.save()
+        self.assertFalse(author.admin_verified)
+
+    def test_author_optional_fields_default_empty(self):
+        _, author = make_user_and_author("opttest")
+        self.assertEqual(author.github, "")
+        self.assertEqual(author.profile_image, "")
+        self.assertEqual(author.description, "")
+
+
+# ===========================================================================
+# ENTRY MODEL TESTS
+# ===========================================================================
+
+class EntryModelTests(TestCase):
+
+    def setUp(self):
+        _, self.alice = make_user_and_author("alice")
+
+    def test_entry_fqid_auto_generated_on_save(self):
+        entry = make_entry(self.alice)
+        self.assertTrue(entry.fqid)
+
+    def test_entry_fqid_format(self):
+        entry = make_entry(self.alice)
+        expected = f"{self.alice.fqid}/entries/{entry.serial}"
+        self.assertEqual(entry.fqid, expected)
+
+    def test_entry_serial_stable_after_update(self):
+        entry = make_entry(self.alice, title="Original")
+        original_serial = entry.serial
+        entry.title = "Updated"
+        entry.save()
+        entry.refresh_from_db()
+        self.assertEqual(entry.serial, original_serial)
+
+    def test_entry_fqid_not_regenerated_after_update(self):
+        entry = make_entry(self.alice)
+        original_fqid = entry.fqid
+        entry.title = "Changed"
+        entry.save()
+        entry.refresh_from_db()
+        self.assertEqual(entry.fqid, original_fqid)
+
+    def test_entry_default_visibility_is_public(self):
+        entry = make_entry(self.alice)
+        self.assertEqual(entry.visibility, "PUBLIC")
+
+    def test_entry_stores_content_type(self):
+        entry = make_entry(self.alice, content_type="text/markdown")
+        entry.refresh_from_db()
+        self.assertEqual(entry.content_type, "text/markdown")
+
+    def test_entry_visibility_friends(self):
+        entry = make_entry(self.alice, visibility="FRIENDS")
+        self.assertEqual(entry.visibility, "FRIENDS")
+
+    def test_entry_visibility_unlisted(self):
+        entry = make_entry(self.alice, visibility="UNLISTED")
+        self.assertEqual(entry.visibility, "UNLISTED")
+
+    def test_entry_str_contains_title(self):
+        entry = make_entry(self.alice, title="My Title")
+        self.assertIn("My Title", str(entry))
+
+    def test_entry_str_contains_author(self):
+        entry = make_entry(self.alice, title="My Title")
+        self.assertIn("Alice", str(entry))
+
+    def test_entry_github_event_id_defaults_empty(self):
+        entry = make_entry(self.alice)
+        self.assertEqual(entry.github_event_id, "")
+
+    def test_entry_fqid_contains_entries_segment(self):
+        entry = make_entry(self.alice)
+        self.assertIn("/entries/", entry.fqid)
+
+
+# ===========================================================================
+# COMMENT MODEL TESTS
+# ===========================================================================
+
+class CommentModelTests(TestCase):
+
+    def setUp(self):
+        _, self.alice = make_user_and_author("alice")
+        _, self.bob = make_user_and_author("bob")
+        self.entry = make_entry(self.alice, visibility="PUBLIC")
+
+    def test_comment_fqid_auto_generated(self):
+        comment = make_comment(self.entry, self.bob)
+        expected = f"{self.bob.fqid}/commented/{comment.serial}"
+        self.assertEqual(comment.fqid, expected)
+
+    def test_comment_fqid_not_regenerated_on_update(self):
+        comment = make_comment(self.entry, self.bob, content="First")
+        original_fqid = comment.fqid
+        comment.content = "Updated"
+        comment.save()
+        comment.refresh_from_db()
+        self.assertEqual(comment.fqid, original_fqid)
+
+    def test_comment_fqid_contains_commented_segment(self):
+        comment = make_comment(self.entry, self.bob)
+        self.assertIn("/commented/", comment.fqid)
+
+    def test_comments_ordered_newest_first(self):
+        c1 = make_comment(self.entry, self.alice, content="First comment")
+        c2 = make_comment(self.entry, self.bob, content="Second comment")
+        comments = list(Comment.objects.filter(entry=self.entry))
+        self.assertEqual(comments[0], c2)
+        self.assertEqual(comments[1], c1)
+
+    def test_comment_str(self):
+        comment = make_comment(self.entry, self.bob)
+        self.assertIn("Alice", str(comment))   # entry author
+        self.assertIn("Bob", str(comment))     # comment author
+
+
+# ===========================================================================
+# LIKE MODEL TESTS
+# ===========================================================================
+
+class LikeModelTests(TestCase):
+
+    def setUp(self):
+        _, self.alice = make_user_and_author("alice")
+        _, self.bob = make_user_and_author("bob")
+        self.entry = make_entry(self.alice, visibility="PUBLIC")
+
+    def test_like_fqid_auto_generated(self):
+        like = Like.objects.create(entry=self.entry, author=self.bob)
+        expected = f"{self.bob.fqid}/liked/{like.serial}"
+        self.assertEqual(like.fqid, expected)
+
+    def test_like_fqid_not_regenerated_on_resave(self):
+        like = Like.objects.create(entry=self.entry, author=self.bob)
+        original_fqid = like.fqid
+        like.save()
+        self.assertEqual(like.fqid, original_fqid)
+
+    def test_duplicate_like_raises_integrity_error(self):
+        Like.objects.create(entry=self.entry, author=self.bob)
+        with self.assertRaises(Exception):
+            Like.objects.create(entry=self.entry, author=self.bob)
+
+    def test_like_str(self):
+        like = Like.objects.create(entry=self.entry, author=self.bob)
+        self.assertIn("Bob", str(like))
+
+    def test_like_unique_per_author_and_entry(self):
+        _, carol = make_user_and_author("carol")
+        Like.objects.create(entry=self.entry, author=self.bob)
+        Like.objects.create(entry=self.entry, author=carol)
+        self.assertEqual(Like.objects.filter(entry=self.entry).count(), 2)
+
+
+# ===========================================================================
+# COMMENT LIKE MODEL TESTS
+# ===========================================================================
+
+class CommentLikeModelTests(TestCase):
+
+    def setUp(self):
+        _, self.alice = make_user_and_author("alice")
+        _, self.bob = make_user_and_author("bob")
+        self.entry = make_entry(self.alice, visibility="PUBLIC")
+        self.comment = make_comment(self.entry, self.alice, content="Nice!")
+
+    def test_comment_like_fqid_auto_generated(self):
+        cl = CommentLike.objects.create(comment=self.comment, author=self.bob)
+        expected = f"{self.bob.fqid}/liked/{cl.serial}"
+        self.assertEqual(cl.fqid, expected)
+
+    def test_comment_like_object_field_points_to_comment_fqid(self):
+        cl = CommentLike.objects.create(comment=self.comment, author=self.bob)
+        self.assertEqual(cl.object, self.comment.fqid)
+
+    def test_duplicate_comment_like_raises_error(self):
+        CommentLike.objects.create(comment=self.comment, author=self.bob)
+        with self.assertRaises(Exception):
+            CommentLike.objects.create(comment=self.comment, author=self.bob)
+
+    def test_comment_like_str(self):
+        cl = CommentLike.objects.create(comment=self.comment, author=self.bob)
+        self.assertIn("Bob", str(cl))
+
+
+# ===========================================================================
+# FOLLOW MODEL TESTS
+# ===========================================================================
+
+class FollowModelTests(TestCase):
+
+    def setUp(self):
+        _, self.alice = make_user_and_author("alice")
+        _, self.bob = make_user_and_author("bob")
+
+    def test_follow_default_status_is_pending(self):
+        follow = Follow.objects.create(actor=self.alice, target=self.bob)
+        self.assertEqual(follow.status, "PENDING")
+
+    def test_follow_status_can_be_set_accepted(self):
+        follow = Follow.objects.create(actor=self.alice, target=self.bob,
+                                       status="ACCEPTED")
+        self.assertEqual(follow.status, "ACCEPTED")
+
+    def test_follow_status_can_be_set_rejected(self):
+        follow = Follow.objects.create(actor=self.alice, target=self.bob,
+                                       status="REJECTED")
+        self.assertEqual(follow.status, "REJECTED")
+
+    def test_duplicate_follow_raises_error(self):
+        Follow.objects.create(actor=self.alice, target=self.bob)
+        with self.assertRaises(Exception):
+            Follow.objects.create(actor=self.alice, target=self.bob)
+
+    def test_follow_str(self):
+        follow = Follow.objects.create(actor=self.alice, target=self.bob)
+        text = str(follow)
+        self.assertIn("Alice", text)
+        self.assertIn("Bob", text)
+
+    def test_reverse_follow_allowed(self):
+        Follow.objects.create(actor=self.alice, target=self.bob)
+        Follow.objects.create(actor=self.bob, target=self.alice)
+        self.assertEqual(Follow.objects.count(), 2)
+
+    def test_follow_uses_uuid_primary_key(self):
+        follow = Follow.objects.create(actor=self.alice, target=self.bob)
+        self.assertIsInstance(follow.id, uuid.UUID)
+
+    def test_status_update(self):
+        follow = Follow.objects.create(actor=self.alice, target=self.bob,
+                                       status="PENDING")
+        follow.status = "ACCEPTED"
+        follow.save()
+        follow.refresh_from_db()
+        self.assertEqual(follow.status, "ACCEPTED")
+
+
+# ===========================================================================
+# SOCIAL SERVICE TESTS — is_following / is_friend
+# ===========================================================================
+
+class IsFollowingTests(TestCase):
+
+    def setUp(self):
+        _, self.alice = make_user_and_author("alice")
+        _, self.bob = make_user_and_author("bob")
+
+    def test_is_following_true_when_accepted(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
+        self.assertTrue(is_following(self.alice, self.bob))
+
+    def test_is_following_false_when_pending(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="PENDING")
+        self.assertFalse(is_following(self.alice, self.bob))
+
+    def test_is_following_false_when_rejected(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="REJECTED")
+        self.assertFalse(is_following(self.alice, self.bob))
+
+    def test_is_following_false_when_no_follow_exists(self):
+        self.assertFalse(is_following(self.alice, self.bob))
+
+    def test_is_following_not_symmetric(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
+        self.assertTrue(is_following(self.alice, self.bob))
+        self.assertFalse(is_following(self.bob, self.alice))
+
+    def test_is_following_after_status_changes_to_accepted(self):
+        follow = Follow.objects.create(actor=self.alice, target=self.bob,
+                                       status="PENDING")
+        self.assertFalse(is_following(self.alice, self.bob))
+        follow.status = "ACCEPTED"
+        follow.save()
+        self.assertTrue(is_following(self.alice, self.bob))
+
+    def test_is_following_false_after_follow_deleted(self):
+        follow = Follow.objects.create(actor=self.alice, target=self.bob,
+                                       status="ACCEPTED")
+        follow.delete()
+        self.assertFalse(is_following(self.alice, self.bob))
+
+
+class IsFriendTests(TestCase):
+
+    def setUp(self):
+        _, self.alice = make_user_and_author("alice")
+        _, self.bob = make_user_and_author("bob")
+        _, self.carol = make_user_and_author("carol")
+
+    def test_is_friend_true_when_mutual(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
+        Follow.objects.create(actor=self.bob, target=self.alice, status="ACCEPTED")
+        self.assertTrue(is_friend(self.alice, self.bob))
+        self.assertTrue(is_friend(self.bob, self.alice))
+
+    def test_is_friend_false_when_one_way(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
+        self.assertFalse(is_friend(self.alice, self.bob))
+
+    def test_is_friend_false_when_no_follows(self):
+        self.assertFalse(is_friend(self.alice, self.bob))
+
+    def test_is_friend_false_when_pending_both_ways(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="PENDING")
+        Follow.objects.create(actor=self.bob, target=self.alice, status="PENDING")
+        self.assertFalse(is_friend(self.alice, self.bob))
+
+    def test_unfollowing_ends_friendship(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
+        Follow.objects.create(actor=self.bob, target=self.alice, status="ACCEPTED")
+        self.assertTrue(is_friend(self.alice, self.bob))
+        Follow.objects.filter(actor=self.alice, target=self.bob).delete()
+        self.assertFalse(is_friend(self.alice, self.bob))
+        self.assertFalse(is_friend(self.bob, self.alice))
+
+    def test_is_friend_not_transitive(self):
+        """Alice-Bob are friends, Bob-Carol are friends, but Alice-Carol are NOT."""
+        Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
+        Follow.objects.create(actor=self.bob, target=self.alice, status="ACCEPTED")
+        Follow.objects.create(actor=self.bob, target=self.carol, status="ACCEPTED")
+        Follow.objects.create(actor=self.carol, target=self.bob, status="ACCEPTED")
+        self.assertFalse(is_friend(self.alice, self.carol))
+
+
+# ===========================================================================
+# SOCIAL SERVICE TESTS — get_followers / get_followings / get_follow_requests
+# ===========================================================================
+
+class GetFollowersFollowingsTests(TestCase):
+
+    def setUp(self):
+        _, self.alice = make_user_and_author("alice")
+        _, self.bob = make_user_and_author("bob")
+        _, self.carol = make_user_and_author("carol")
+
+    def test_get_followings_returns_accepted_only(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
+        Follow.objects.create(actor=self.alice, target=self.carol, status="PENDING")
+        qs = get_followings(self.alice)
+        target_ids = list(qs.values_list("target", flat=True))
+        self.assertIn(self.bob.id, target_ids)
+        self.assertNotIn(self.carol.id, target_ids)
+
+    def test_get_followers_returns_accepted_only(self):
+        Follow.objects.create(actor=self.bob, target=self.alice, status="ACCEPTED")
+        Follow.objects.create(actor=self.carol, target=self.alice, status="PENDING")
+        qs = get_followers(self.alice)
+        actor_ids = list(qs.values_list("actor", flat=True))
+        self.assertIn(self.bob.id, actor_ids)
+        self.assertNotIn(self.carol.id, actor_ids)
+
+    def test_get_follow_requests_returns_pending_only(self):
+        Follow.objects.create(actor=self.bob, target=self.alice, status="PENDING")
+        Follow.objects.create(actor=self.carol, target=self.alice, status="ACCEPTED")
+        pending = get_follow_requests(self.alice)
+        self.assertEqual(pending.count(), 1)
+        self.assertEqual(pending.first().actor, self.bob)
+
+    def test_get_followings_empty_when_none(self):
+        self.assertEqual(get_followings(self.alice).count(), 0)
+
+    def test_get_followers_empty_when_none(self):
+        self.assertEqual(get_followers(self.alice).count(), 0)
+
+    def test_get_follow_requests_empty_when_none(self):
+        self.assertEqual(get_follow_requests(self.alice).count(), 0)
+
+
+class GetFriendsOfTests(TestCase):
+
+    def setUp(self):
+        _, self.alice = make_user_and_author("alice")
+        _, self.bob = make_user_and_author("bob")
+        _, self.carol = make_user_and_author("carol")
+
+    def test_get_friends_of_returns_mutual_followers(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
+        Follow.objects.create(actor=self.bob, target=self.alice, status="ACCEPTED")
+        friends = get_friends_of(self.alice)
+        self.assertIn(self.bob.id, friends)
+
+    def test_get_friends_of_excludes_one_way_follows(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
+        friends = get_friends_of(self.alice)
+        self.assertNotIn(self.bob.id, friends)
+
+    def test_get_friends_of_empty_when_no_follows(self):
+        friends = get_friends_of(self.alice)
+        self.assertEqual(len(friends), 0)
+
+    def test_get_friends_of_returns_multiple_friends(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
+        Follow.objects.create(actor=self.bob, target=self.alice, status="ACCEPTED")
+        Follow.objects.create(actor=self.alice, target=self.carol, status="ACCEPTED")
+        Follow.objects.create(actor=self.carol, target=self.alice, status="ACCEPTED")
+        friends = get_friends_of(self.alice)
+        self.assertIn(self.bob.id, friends)
+        self.assertIn(self.carol.id, friends)
+        self.assertEqual(len(friends), 2)
+
+
+# ===========================================================================
+# ENTRY FEED VISIBILITY TESTS — get_entries_for()
+# ===========================================================================
+
+class EntryFeedTests(TestCase):
+    """get_entries_for() correctly applies visibility and relationship rules."""
+
+    def setUp(self):
+        _, self.alice = make_user_and_author("alice")
+        _, self.bob = make_user_and_author("bob")
+        _, self.carol = make_user_and_author("carol")
+
+    def test_public_entry_visible_to_everyone(self):
+        entry = make_entry(self.bob, visibility="PUBLIC")
+        feed = get_entries_for(self.alice)
+        self.assertIn(entry, feed)
+
+    def test_unlisted_entry_visible_to_follower(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
+        entry = make_entry(self.bob, visibility="UNLISTED")
+        feed = get_entries_for(self.alice)
+        self.assertIn(entry, feed)
+
+    def test_unlisted_entry_not_visible_to_non_follower(self):
+        entry = make_entry(self.bob, visibility="UNLISTED")
+        feed = get_entries_for(self.alice)
+        self.assertNotIn(entry, feed)
+
+    def test_friends_entry_visible_to_mutual_friend(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
+        Follow.objects.create(actor=self.bob, target=self.alice, status="ACCEPTED")
+        entry = make_entry(self.bob, visibility="FRIENDS")
+        feed = get_entries_for(self.alice)
+        self.assertIn(entry, feed)
+
+    def test_friends_entry_not_visible_to_one_way_follower(self):
+        """Alice follows Bob but Bob doesn't follow back — not friends."""
+        Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
+        entry = make_entry(self.bob, visibility="FRIENDS")
+        feed = get_entries_for(self.alice)
+        self.assertNotIn(entry, feed)
+
+    def test_friends_entry_not_visible_to_stranger(self):
+        entry = make_entry(self.bob, visibility="FRIENDS")
+        feed = get_entries_for(self.carol)
+        self.assertNotIn(entry, feed)
+
+    def test_deleted_entry_never_visible(self):
+        entry = make_entry(self.bob, visibility="DELETED")
+        feed = get_entries_for(self.alice)
+        self.assertNotIn(entry, feed)
+
+    def test_deleted_entry_not_visible_to_owner(self):
+        entry = make_entry(self.alice, visibility="DELETED")
+        feed = get_entries_for(self.alice)
+        self.assertNotIn(entry, feed)
+
+    def test_author_sees_own_public_entry(self):
+        entry = make_entry(self.alice, visibility="PUBLIC")
+        feed = get_entries_for(self.alice)
+        self.assertIn(entry, feed)
+
+    def test_author_sees_own_friends_entry(self):
+        entry = make_entry(self.alice, visibility="FRIENDS")
+        feed = get_entries_for(self.alice)
+        self.assertIn(entry, feed)
+
+    def test_author_sees_own_unlisted_entry(self):
+        entry = make_entry(self.alice, visibility="UNLISTED")
+        feed = get_entries_for(self.alice)
+        self.assertIn(entry, feed)
+
+    def test_feed_ordered_most_recent_first(self):
+        e1 = make_entry(self.alice, title="First")
+        e2 = make_entry(self.alice, title="Second")
+        feed = list(get_entries_for(self.alice))
+        self.assertLess(feed.index(e2), feed.index(e1))
+
+    def test_pending_follow_does_not_grant_unlisted_access(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="PENDING")
+        entry = make_entry(self.bob, visibility="UNLISTED")
+        feed = get_entries_for(self.alice)
+        self.assertNotIn(entry, feed)
+
+    def test_carol_sees_bob_public_entry_without_follow(self):
+        entry = make_entry(self.bob, visibility="PUBLIC")
+        feed = get_entries_for(self.carol)
+        self.assertIn(entry, feed)
+
+    def test_multiple_visibility_types_in_feed(self):
+        Follow.objects.create(actor=self.alice, target=self.bob, status="ACCEPTED")
+        Follow.objects.create(actor=self.bob, target=self.alice, status="ACCEPTED")
+        pub = make_entry(self.bob, visibility="PUBLIC")
+        unl = make_entry(self.bob, visibility="UNLISTED")
+        fri = make_entry(self.bob, visibility="FRIENDS")
+        del_ = make_entry(self.bob, visibility="DELETED")
+        feed = get_entries_for(self.alice)
+        self.assertIn(pub, feed)
+        self.assertIn(unl, feed)
+        self.assertIn(fri, feed)
+        self.assertNotIn(del_, feed)
+
+
+# ===========================================================================
+# ENTRY PAGINATION HELPERS
+# ===========================================================================
+
+class EntryPaginationTests(TestCase):
+
+    def setUp(self):
+        _, self.alice = make_user_and_author("alice")
+        for i in range(5):
+            make_entry(self.alice, title=f"Public {i}", visibility="PUBLIC")
+        for i in range(3):
+            make_entry(self.alice, title=f"Unlisted {i}", visibility="UNLISTED")
+        for i in range(2):
+            make_entry(self.alice, title=f"Friends {i}", visibility="FRIENDS")
+
+    def test_get_public_author_access_returns_only_public(self):
+        data, count = get_public_author_access(self.alice, 1, 10)
+        self.assertIsNotNone(data)
+        self.assertEqual(count, 5)
+
+    def test_get_public_author_access_pagination(self):
+        data, count = get_public_author_access(self.alice, 1, 3)
+        self.assertIsNotNone(data)
+        self.assertEqual(len(data), 3)
+        self.assertEqual(count, 5)
+
+    def test_get_public_author_access_bad_page_returns_none(self):
+        data, count = get_public_author_access(self.alice, 999, 10)
+        self.assertIsNone(data)
+        self.assertIsNone(count)
+
+    def test_get_unlisted_author_access_returns_public_and_unlisted(self):
+        data, count = get_unlisted_author_access(self.alice, 1, 20)
+        self.assertIsNotNone(data)
+        self.assertEqual(count, 8)  # 5 public + 3 unlisted
+
+    def test_get_friends_author_access_returns_all_non_deleted(self):
+        data, count = get_friends_author_access(self.alice, 1, 20)
+        self.assertIsNotNone(data)
+        self.assertEqual(count, 10)  # 5 + 3 + 2
+
+    def test_get_public_author_access_excludes_unlisted(self):
+        data, count = get_public_author_access(self.alice, 1, 20)
+        titles = [e.title for e in data]
+        for t in titles:
+            self.assertTrue(t.startswith("Public"))
+
+    def test_get_friends_author_access_excludes_deleted(self):
+        make_entry(self.alice, title="Deleted", visibility="DELETED")
+        data, count = get_friends_author_access(self.alice, 1, 20)
+        titles = [e.title for e in data]
+        self.assertNotIn("Deleted", titles)
+
+
+# ===========================================================================
+# GITHUB EVENT PARSING TESTS — _github_event_to_entry()
+# ===========================================================================
+
+class GitHubEventParsingTests(TestCase):
+    """Tests for the _github_event_to_entry() pure function."""
+
+    def _push_event(self, event_id="1", repo="user/repo", commits=None, ref="refs/heads/main"):
+        return {
+            "id": event_id,
+            "type": "PushEvent",
+            "repo": {"name": repo},
+            "payload": {
+                "ref": ref,
+                "commits": commits or [],
+            },
+        }
+
+    def _event(self, etype, repo="user/repo", payload=None):
+        return {
+            "id": "99",
+            "type": etype,
+            "repo": {"name": repo},
+            "payload": payload or {},
+        }
+
+    def test_push_event_with_commits_returns_title_and_content(self):
+        commits = [{"message": "fix: correct typo"}, {"message": "feat: add thing"}]
+        event = self._push_event(commits=commits)
+        title, content = _github_event_to_entry(event)
+        self.assertTrue(title)
+        self.assertTrue(content)
+        self.assertIn("2", title)  # "2 commit(s)"
+
+    def test_push_event_without_commits_returns_branch_info(self):
+        event = self._push_event(ref="refs/heads/dev")
+        title, content = _github_event_to_entry(event)
+        self.assertTrue(title)
+        self.assertIn("dev", title)
+
+    def test_push_event_includes_repo_name(self):
+        event = self._push_event(repo="octocat/Hello-World",
+                                 commits=[{"message": "init"}])
+        title, _ = _github_event_to_entry(event)
+        self.assertIn("octocat/Hello-World", title)
+
+    def test_create_event_returns_title(self):
+        event = self._event("CreateEvent", payload={"ref_type": "branch", "ref": "feat-x"})
+        title, content = _github_event_to_entry(event)
+        self.assertTrue(title)
+        self.assertIn("feat-x", title)
+
+    def test_create_event_repository(self):
+        event = self._event("CreateEvent", payload={"ref_type": "repository", "ref": None})
+        title, _ = _github_event_to_entry(event)
+        self.assertTrue(title)
+
+    def test_pull_request_event_opened(self):
+        payload = {
+            "action": "opened",
+            "pull_request": {
+                "title": "My PR",
+                "html_url": "https://github.com/user/repo/pull/1",
+                "number": 1,
+            },
+        }
+        title, _ = _github_event_to_entry(self._event("PullRequestEvent", payload=payload))
+        self.assertIn("Opened", title)
+        self.assertIn("My PR", title)
+
+    def test_pull_request_event_closed(self):
+        payload = {
+            "action": "closed",
+            "pull_request": {
+                "title": "Fix bug",
+                "html_url": "https://github.com/u/r/pull/2",
+                "number": 2,
+            },
+        }
+        title, _ = _github_event_to_entry(self._event("PullRequestEvent", payload=payload))
+        self.assertIn("Closed", title)
+
+    def test_issues_event_opened(self):
+        payload = {
+            "action": "opened",
+            "issue": {
+                "title": "Bug report",
+                "html_url": "https://github.com/u/r/issues/10",
+                "number": 10,
+            },
+        }
+        title, _ = _github_event_to_entry(self._event("IssuesEvent", payload=payload))
+        self.assertIn("Bug report", title)
+        self.assertIn("10", title)
+
+    def test_watch_event_star(self):
+        title, _ = _github_event_to_entry(self._event("WatchEvent"))
+        self.assertIn("Starred", title)
+        self.assertIn("user/repo", title)
+
+    def test_fork_event(self):
+        payload = {"forkee": {"full_name": "fork-user/repo"}}
+        title, _ = _github_event_to_entry(self._event("ForkEvent", payload=payload))
+        self.assertIn("Forked", title)
+        self.assertIn("fork-user/repo", title)
+
+    def test_release_event(self):
+        payload = {
+            "release": {
+                "tag_name": "v1.0.0",
+                "html_url": "https://github.com/u/r/releases/tag/v1.0.0",
+            }
+        }
+        title, _ = _github_event_to_entry(self._event("ReleaseEvent", payload=payload))
+        self.assertIn("v1.0.0", title)
+
+    def test_delete_event(self):
+        payload = {"ref_type": "branch", "ref": "old-branch"}
+        title, _ = _github_event_to_entry(self._event("DeleteEvent", payload=payload))
+        self.assertIn("Deleted", title)
+        self.assertIn("old-branch", title)
+
+    def test_unknown_event_returns_empty_strings(self):
+        title, content = _github_event_to_entry(self._event("SomeUnknownEvent"))
+        self.assertEqual(title, "")
+        self.assertEqual(content, "")
+
+    def test_commit_messages_truncated_to_five(self):
+        commits = [{"message": f"commit {i}"} for i in range(10)]
+        event = self._push_event(commits=commits)
+        _, content = _github_event_to_entry(event)
+        # Content should only contain references to first 5 commits
+        self.assertIn("commit 0", content)
+        self.assertNotIn("commit 5", content)
+
+    def test_content_uses_markdown(self):
+        commits = [{"message": "do stuff"}]
+        event = self._push_event(repo="me/myrepo", commits=commits)
+        _, content = _github_event_to_entry(event)
+        self.assertIn("**", content)   # markdown bold
+
+    def test_push_event_repo_url_in_content(self):
+        commits = [{"message": "add file"}]
+        event = self._push_event(repo="myorg/myrepo", commits=commits)
+        _, content = _github_event_to_entry(event)
+        self.assertIn("https://github.com/myorg/myrepo", content)
+
+
+# ===========================================================================
+# GITHUB SYNC TESTS — sync_github_activity()
+# ===========================================================================
+
+class GitHubSyncTests(TestCase):
+    """sync_github_activity() with mocked HTTP and cache."""
+
+    def setUp(self):
+        _, self.alice = make_user_and_author("alice")
+        self.alice.github = "https://github.com/alice"
+        self.alice.save()
+
+    def _mock_event(self, event_id, etype="PushEvent", commits=None):
+        return {
+            "id": event_id,
+            "type": etype,
+            "repo": {"name": "alice/repo"},
+            "payload": {
+                "ref": "refs/heads/main",
+                "commits": commits or [{"message": "do stuff"}],
+            },
+        }
+
+    @patch("entries.services.cache")
+    @patch("entries.services.requests.get")
+    def test_sync_creates_entries_for_new_events(self, mock_get, mock_cache):
+        mock_cache.get.return_value = None
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = [
+            self._mock_event("ev1"),
+            self._mock_event("ev2"),
+        ]
+        mock_get.return_value = mock_resp
+
+        sync_github_activity(self.alice)
+
+        self.assertEqual(Entry.objects.filter(author=self.alice).count(), 2)
+
+    @patch("entries.services.cache")
+    @patch("entries.services.requests.get")
+    def test_sync_deduplicates_known_events(self, mock_get, mock_cache):
+        mock_cache.get.return_value = None
+        Entry.objects.create(
+            author=self.alice, title="Old", content="old",
+            content_type="text/markdown", visibility="PUBLIC",
+            github_event_id="ev1",
+        )
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = [
+            self._mock_event("ev1"),   # already exists
+            self._mock_event("ev2"),   # new
+        ]
+        mock_get.return_value = mock_resp
+
+        sync_github_activity(self.alice)
+
+        self.assertEqual(Entry.objects.filter(author=self.alice).count(), 2)
+
+    @patch("entries.services.cache")
+    @patch("entries.services.requests.get")
+    def test_sync_skips_unknown_event_types(self, mock_get, mock_cache):
+        mock_cache.get.return_value = None
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = [
+            {"id": "ev99", "type": "UnknownEvent", "repo": {"name": "u/r"},
+             "payload": {}},
+        ]
+        mock_get.return_value = mock_resp
+
+        sync_github_activity(self.alice)
+
+        self.assertEqual(Entry.objects.filter(author=self.alice).count(), 0)
+
+    @patch("entries.services.cache")
+    @patch("entries.services.requests.get")
+    def test_sync_does_nothing_when_cached(self, mock_get, mock_cache):
+        mock_cache.get.return_value = True   # cache hit — already synced
+
+        sync_github_activity(self.alice)
+
+        mock_get.assert_not_called()
+        self.assertEqual(Entry.objects.filter(author=self.alice).count(), 0)
+
+    def test_sync_does_nothing_when_no_github(self):
+        self.alice.github = ""
+        self.alice.save()
+        with patch("entries.services.requests.get") as mock_get:
+            sync_github_activity(self.alice)
+            mock_get.assert_not_called()
+
+    @patch("entries.services.cache")
+    @patch("entries.services.requests.get")
+    def test_sync_does_nothing_on_non_200_response(self, mock_get, mock_cache):
+        mock_cache.get.return_value = None
+        mock_resp = MagicMock()
+        mock_resp.status_code = 403
+        mock_get.return_value = mock_resp
+
+        sync_github_activity(self.alice)
+
+        self.assertEqual(Entry.objects.filter(author=self.alice).count(), 0)
+
+    @patch("entries.services.cache")
+    @patch("entries.services.requests.get")
+    def test_sync_entries_are_public_and_markdown(self, mock_get, mock_cache):
+        mock_cache.get.return_value = None
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = [self._mock_event("ev100")]
+        mock_get.return_value = mock_resp
+
+        sync_github_activity(self.alice)
+
+        entry = Entry.objects.get(github_event_id="ev100")
+        self.assertEqual(entry.visibility, "PUBLIC")
+        self.assertEqual(entry.content_type, "text/markdown")
+
+    @patch("entries.services.cache")
+    @patch("entries.services.requests.get")
+    def test_sync_sets_cache_to_prevent_repeated_calls(self, mock_get, mock_cache):
+        mock_cache.get.return_value = None
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = []
+        mock_get.return_value = mock_resp
+
+        sync_github_activity(self.alice)
+
+        mock_cache.set.assert_called_once()
+
+    @patch("entries.services.cache")
+    @patch("entries.services.requests.get")
+    def test_sync_handles_request_exception_gracefully(self, mock_get, mock_cache):
+        mock_cache.get.return_value = None
+        mock_get.side_effect = Exception("Network error")
+
+        # Should not raise
+        try:
+            sync_github_activity(self.alice)
+        except Exception:
+            self.fail("sync_github_activity raised an exception")
+
+    @patch("entries.services.cache")
+    @patch("entries.services.requests.get")
+    def test_sync_extracts_username_from_github_url(self, mock_get, mock_cache):
+        mock_cache.get.return_value = None
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = []
+        mock_get.return_value = mock_resp
+
+        self.alice.github = "https://github.com/real_alice/"
+        self.alice.save()
+        sync_github_activity(self.alice)
+
+        called_url = mock_get.call_args[0][0]
+        self.assertIn("real_alice", called_url)

@@ -87,7 +87,7 @@ Example Response:
 
 ---
 
-# 2. GET Single Author
+# 2. GET Single Author (Local)
 
 Endpoint:
 GET /api/authors/{author_serial}/
@@ -139,13 +139,65 @@ Example Response:
 
 ---
 
-# 3. PUT Update Author Profile
+# 3. GET Single Author by FQID
+
+Endpoint:
+GET /api/authors/{fqid}
+
+Authentication:
+Required (HTTP Basic)
+
+## When to Use
+
+Use when:
+- Resolving an author using their globally unique FQID.
+- Performing cross-node author lookup.
+- A remote node needs to verify an author's identity by full URL.
+
+Do NOT use:
+- To retrieve a local author by short UUID (use endpoint 2).
+
+## Special Handling
+
+The implementation normalizes hostnames in FQIDs.
+
+Example:
+
+```text
+127.0.0.1 → localhost
+```
+
+## Example Response
+
+```json
+{
+  "type": "author",
+  "web": "http://localhost:8000/authors/123",
+  "host": "http://localhost:8000/",
+  "fqid": "http://localhost:8000/api/authors/123",
+  "github": null,
+  "profileImage": null,
+  "description": "",
+  "displayName": "Alice"
+}
+```
+
+## Errors
+
+| Status | Meaning |
+|--------|----------|
+| 401 | Authentication required |
+| 404 | Author not found |
+
+---
+
+# 4. PUT Update Author Profile
 
 Endpoint:
 PUT /api/authors/{author_serial}/
 
 Authentication:
-Required  
+Required
 Must be the same user as the author.
 
 ## When to Use
@@ -199,13 +251,13 @@ Example:
 
 ---
 
-# 4. GET Following List
+# 5. GET Following List
 
 Endpoint:
 GET /api/authors/{serial}/following
 
 Authentication:
-Required  
+Required
 Must be the same author.
 
 ## When to Use
@@ -248,13 +300,13 @@ Example Response:
 
 ---
 
-# 5. GET Follow Requests
+# 6. GET Follow Requests
 
 Endpoint:
 GET /api/authors/{serial}/follow_requests
 
 Authentication:
-Required  
+Required
 Must be the same author.
 
 ## When to Use
@@ -294,15 +346,128 @@ Example Response:
 
 ---
 
+# 7. GET / PUT / DELETE Following Relationship (Remote-aware)
+
+Endpoint:
+GET /api/authors/{author_serial}/following/{foreign_fqid}
+PUT /api/authors/{author_serial}/following/{foreign_fqid}
+DELETE /api/authors/{author_serial}/following/{foreign_fqid}
+
+Authentication:
+Required (Basic or Session)
+PUT and DELETE require the authenticated user to own `author_serial`.
+
+## When to Use
+
+Use when:
+- Checking whether a local author follows another author (GET).
+- Sending a follow request to a local or remote author (PUT).
+- Unfollowing a local or remote author (DELETE).
+
+## Path Parameters
+
+| Parameter | Type | Example | Purpose |
+|------------|--------|-----------|------------|
+| author_serial | UUID | 550e... | The local author initiating the follow |
+| foreign_fqid | string (URL-encoded FQID) | http%3A%2F%2F... | The author being followed (local or remote) |
+
+---
+
+## GET – Check Follow Status
+
+Returns `200` if `author_serial` follows `foreign_fqid` (follow is ACCEPTED).
+Returns `404` if no accepted follow relationship exists.
+
+---
+
+## PUT – Send Follow Request
+
+1. Creates a local `Follow` record with status `PENDING`.
+2. If the target author is remote (`is_remote=True`):
+   - Serializes a Follow object.
+   - POSTs it to the remote author's inbox URL.
+   - Uses `RemoteNode` credentials for the outgoing request.
+   - On successful delivery, marks the follow as `ACCEPTED`.
+3. If the target is local, the follow stays `PENDING` until the target author approves.
+
+## DELETE – Unfollow
+
+1. Deletes the local `Follow` record.
+2. If the target author is remote:
+   - POSTs a rejection notification to the remote author's inbox.
+   - Uses `RemoteNode` credentials for the outgoing request.
+
+## Errors
+
+| Status | Meaning |
+|--------|----------|
+| 200 | Follow exists (GET) |
+| 404 | Follow does not exist (GET) |
+| 403 | Authenticated user does not own `author_serial` (PUT/DELETE) |
+| 404 | Author not found (PUT/DELETE) |
+| 401 | Authentication required |
+
+---
+
+# 8. GET / PUT / DELETE Followers Relationship (Remote-aware)
+
+Endpoint:
+GET /api/authors/{author_serial}/followers/{foreign_fqid}
+PUT /api/authors/{author_serial}/followers/{foreign_fqid}
+DELETE /api/authors/{author_serial}/followers/{foreign_fqid}
+
+Authentication:
+Required (Basic or Session)
+PUT and DELETE require the authenticated user to own `author_serial`.
+
+## When to Use
+
+Use when:
+- Checking whether a remote or local author is following this author (GET).
+- Accepting a follow request from a remote or local author (PUT).
+- Removing or rejecting a follower (DELETE).
+
+## GET – Check Follower Status
+
+Returns `200` if `foreign_fqid` follows `author_serial` (any status).
+Returns `404` if no follow relationship exists.
+
+## PUT – Accept Follow Request
+
+1. Finds the pending `Follow` from `foreign_fqid` to `author_serial`.
+2. Sets the follow status to `ACCEPTED`.
+3. If the follower is remote, POSTs the updated Follow (with `state: "ACCEPTED"`) back to their inbox.
+
+## DELETE – Remove or Reject Follower
+
+1. If the follow is `PENDING`, sets status to `REJECTED`.
+2. If the follow is `ACCEPTED`, deletes it.
+3. If the follower is remote, POSTs the rejection/removal notification to their inbox.
+
+## Errors
+
+| Status | Meaning |
+|--------|----------|
+| 200 | Follower relationship exists (GET) |
+| 404 | Follower relationship does not exist (GET) |
+| 403 | Authenticated user does not own `author_serial` (PUT/DELETE) |
+| 404 | Author not found (PUT/DELETE) |
+| 401 | Authentication required |
+
+---
+
 # Summary
 
 The Authors API provides:
 
 - Paginated author discovery
-- Public single-author retrieval
+- Public single-author retrieval (local UUID)
+- Federated single-author retrieval (FQID)
 - Owner-only profile updates
 - Owner-only following list access
 - Owner-only follow request access
+- Remote-aware following management (GET, PUT, DELETE)
+- Remote-aware follower management (GET, PUT, DELETE)
 
 All responses use the serializer shape:
 

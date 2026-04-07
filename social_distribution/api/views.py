@@ -256,7 +256,17 @@ class FollowersAPI(APIView):
         follow.status = "ACCEPTED"
         follow.save()
 
+        # Notify remote node of acceptance
+        if foreign.is_remote:
+            from api.node_adapters import get_accept_payload
+            payload = get_accept_payload(author, follow)
+            try:
+                send_post_request(foreign.fqid + "inbox/", payload)
+            except Exception as e:
+                print(f"[FollowersAPI.put] failed to send Accept to remote: {e}")
+
         return Response(status=status.HTTP_200_OK)
+
 
     def delete(self, request, author_serial, foreign_fqid):
         author = get_object_or_404(Author, serial=author_serial)
@@ -1045,7 +1055,7 @@ class InboxAPI(APIView):
         elif isinstance(object_fqid, dict):
             try:
                 fqid = format_fqid(get_field_from_json(object_fqid, ["id", "fqid"]))
-                obj = Author.objects.get(fqid=fqid)
+                obj = (Author.objects.filter(fqid=fqid).first() or Author.objects.filter(fqid=fqid + "/").first()) #CHANGED THIS LINE BECAUSE THESE MEDIUM-AQUAMARINE PEOPLE ARE SENDING IT WITH THE '/'
             except Author.DoesNotExist:
                 ghost_user = self._get_ghost_user(request)
                 obj = Author(
@@ -1053,8 +1063,8 @@ class InboxAPI(APIView):
                         display_name=get_field_from_json(object_fqid, ["display_name", "displayName"]),
                         fqid=get_field_from_json(object_fqid, ["id", "fqid"]),
                         is_remote=True,
-                        github=get_field_from_json(object_fqid, ["github"]),
-                        profile_image=get_field_from_json(object_fqid, ["profile_image", "profileImage"]),
+                        github=get_field_from_json(object_fqid, ["github"]) or "", #INTERGRITY ERROR FIX BRO
+                        profile_image=get_field_from_json(object_fqid, ["profile_image", "profileImage"]) or "", #INTERGRITY ERROR FIX BRO
                         description=get_field_from_json(object_fqid, ["description"])
                 )
                 obj.save()
@@ -1138,6 +1148,7 @@ class InboxAPI(APIView):
             "like": self.post_like,
             "accept": self.post_accept,
             "reject": self.post_reject,
+            "follow-response": self.post_follow_response,  # we just want to match with the medium-aquamarine because they are not ready to change their response body
         }
 
         if post_type in type_handlers:
@@ -1153,7 +1164,7 @@ class InboxAPI(APIView):
         object_data = request.data.get("object", {})
         actor_fqid = object_data.get("actor")
         object_fqid = object_data.get("object")
-
+        
         if not actor_fqid or not object_fqid:
             return self.error_response("Missing actor or object in Accept")
 
@@ -1184,7 +1195,7 @@ class InboxAPI(APIView):
         object_data = request.data.get("object", {})
         actor_fqid = object_data.get("actor")
         object_fqid = object_data.get("object")
-
+        
         if not actor_fqid or not object_fqid:
             return self.error_response("Missing actor or object in Reject")
 
@@ -1198,5 +1209,44 @@ class InboxAPI(APIView):
             return self.error_response("Author not found")
 
         Follow.objects.filter(actor=actor, target=target).delete()
+
+        return Response(status=status.HTTP_200_OK)
+    
+    # to match with the medium-aquamarine response body
+    def post_follow_response(self, request, author):
+        from social.models import Follow
+
+        actor_fqid = request.data.get("actor")
+        object_fqid = request.data.get("object")
+        status_val = request.data.get("status", "").lower()
+
+        if not actor_fqid or not object_fqid or not status_val:
+            return self.error_response("Missing actor, object, or status in follow-response")
+
+        actor_fqid = format_fqid(actor_fqid)
+        object_fqid = format_fqid(object_fqid)
+
+        def get_author_by_fqid(fqid):
+            return (
+                Author.objects.filter(fqid=fqid).first() or
+                Author.objects.filter(fqid=fqid + "/").first()
+            )
+
+        actor = get_author_by_fqid(actor_fqid)
+        if not actor:
+            return self.error_response(f"Actor {actor_fqid} not found")
+
+        target = get_author_by_fqid(object_fqid)
+        if not target:
+            return self.error_response(f"Target {object_fqid} not found")
+
+        if status_val == "accept":
+            follow = Follow.objects.filter(actor=actor, target=target).first()
+            if follow:
+                follow.status = "ACCEPTED"
+                follow.save()
+
+        elif status_val in ("reject", "delete"):
+            Follow.objects.filter(actor=actor, target=target).delete()
 
         return Response(status=status.HTTP_200_OK)

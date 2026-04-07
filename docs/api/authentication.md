@@ -5,6 +5,7 @@ This documentation is derived directly from:
 
 - authentication.md
 - views.py
+- services.py
 
 All authentication mechanisms, permission classes, and enforcement rules strictly reflect the Django REST implementation.
 
@@ -47,9 +48,10 @@ Used by:
 
 - Authors listing
 - Most owner-protected endpoints
-- Inbox endpoint
+- Inbox endpoint (for remote nodes)
 - FQID image endpoint
 - Endpoints that also allow session-based browser authentication
+- Node-to-node outgoing requests
 
 ---
 
@@ -61,6 +63,36 @@ Used when:
 - Browser-based interaction is expected.
 
 Typically used alongside BasicAuthentication in endpoints that allow either method.
+
+---
+
+## 3. Node-to-Node Authentication
+
+Federation between nodes uses two separate credential stores:
+
+### Outgoing Authentication (RemoteNode)
+
+When your node sends requests to a remote node:
+
+- A `RemoteNode` record stores the target node's URL, username, and password.
+- The service layer calls `get_auth_for_url(url)` to look up the matching node by URL prefix.
+- The matching credentials are attached as HTTP Basic Auth on outgoing `POST` and `GET` requests.
+- If no matching node is found, the request is sent without credentials.
+- Disabled nodes (`is_enabled=False`) are ignored during lookup.
+
+### Incoming Authentication (InboxCredential)
+
+When a remote node sends requests to your inbox:
+
+- A `InboxCredential` record stores the username and password that the remote node must present.
+- The `authenticate_remote_node(request)` function parses the incoming `Authorization` header.
+- It validates the credentials against all enabled `InboxCredential` records.
+- Returns `True` if a valid enabled credential is found; `False` otherwise.
+- Invalid or disabled credentials result in a `401 Unauthorized` response.
+
+This two-credential design allows different trust relationships per direction:
+- What credentials you send to Team Orange's node (RemoteNode)
+- What credentials Team Orange must send to reach your inbox (InboxCredential)
 
 ---
 
@@ -109,8 +141,10 @@ These require authentication:
 - PUT entry
 - DELETE entry
 - POST create entry
-- Inbox endpoint
+- Inbox endpoint (Basic or session)
 - FQID-based protected retrieval endpoints
+- FollowingRemoteAPI (PUT, DELETE)
+- FollowersAPI (PUT, DELETE)
 
 If authentication is missing → 401 Unauthorized or 403 depending on framework behavior and endpoint configuration.
 
@@ -126,7 +160,6 @@ Important distinction:
 Examples of Basic-only endpoints include:
 - `GET /api/authors/`
 - `GET /api/entries/{fqid}/image`
-- `POST /api/authors/{author_serial}/inbox`
 
 Examples of endpoints supporting both Basic and Session authentication include:
 - `GET/PUT /api/authors/{author_serial}/`
@@ -134,6 +167,25 @@ Examples of endpoints supporting both Basic and Session authentication include:
 - `GET /api/authors/{serial}/follow_requests`
 - `GET/PUT/DELETE /api/authors/{author_serial}/entries/{entry_serial}`
 - `GET/POST /api/authors/{author_serial}/entries/`
+- `POST /api/authors/{author_serial}/inbox/`
+
+---
+
+# Inbox-Specific Authentication
+
+The Inbox endpoint (`POST /api/authors/{author_serial}/inbox/`) accepts:
+
+- A logged-in session user, OR
+- A valid `InboxCredential` presented via HTTP Basic Auth
+
+This dual check is performed by the `get_auth(request)` helper:
+
+```python
+def get_auth(request) -> bool:
+    return request.user.is_authenticated or authenticate_remote_node(request)
+```
+
+If neither is true, the endpoint returns `401 Unauthorized`.
 
 ---
 
@@ -149,11 +201,12 @@ author.user == request.user
 This means:
 
 Even if authenticated, you cannot:
-- Edit another author’s profile
-- Delete another author’s entry
-- View another author’s private following list
-- View another author’s follow requests
+- Edit another author's profile
+- Delete another author's entry
+- View another author's private following list
+- View another author's follow requests
 - Create entries for another author
+- Accept follow requests for another author
 
 If identity does not match → 403 Forbidden.
 
@@ -166,6 +219,7 @@ If identity does not match → 403 Forbidden.
 | No credentials provided | 401 Unauthorized or 403 depending on endpoint behavior |
 | Valid credentials but wrong user | 403 Forbidden |
 | Resource does not exist | 404 Not Found |
+| Valid InboxCredential (remote node) | 200/201 for inbox delivery |
 
 ---
 
@@ -176,7 +230,7 @@ Use Basic Authentication when:
 - Accessing the API programmatically.
 - Performing automated tests.
 - Simulating federated node behavior.
-- Posting to the inbox endpoint.
+- Posting to the inbox endpoint as a remote node.
 - Accessing endpoints that do not support session auth.
 
 ---
@@ -195,9 +249,10 @@ Use Session Authentication when:
 
 1. Simple to implement.
 2. Suitable for academic or controlled deployments.
-3. Compatible with federated testing.
+3. Compatible with federated node testing.
 4. Allows easy curl testing.
 5. Clear separation between authentication and identity ownership.
+6. Two-credential federation model keeps incoming and outgoing trust independent.
 
 ---
 
@@ -230,6 +285,12 @@ Session Authentication:
 - Uses Django session cookies.
 - Best suited for browser workflows.
 
+Node Credentials:
+
+- Remote node passwords are stored in the database.
+- InboxCredentials should use strong, unique passwords per team.
+- Disabled credentials immediately revoke access without deletion.
+
 ---
 
 # Example Cases
@@ -250,7 +311,7 @@ No authentication required.
 
 ## Case 2: Owner-only protected action
 
-Trying to update Bob’s profile:
+Trying to update Bob's profile:
 
 PUT /api/authors/{bob_serial}/
 
@@ -274,6 +335,23 @@ Response:
 
 ---
 
+## Case 4: Remote node delivering to inbox
+
+Remote node sends entries to your inbox:
+
+POST /api/authors/{author_serial}/inbox/
+
+Request header:
+
+Authorization: Basic base64(remote_username:remote_password)
+
+Response:
+
+200 OK (if InboxCredential matches and is enabled)
+401 Unauthorized (if credentials are missing or invalid)
+
+---
+
 # Summary
 
 Authentication in this API:
@@ -284,6 +362,7 @@ Authentication in this API:
 - Applies permission classes at the view level.
 - Does not support modern token systems.
 - Is simple but secure if deployed properly (HTTPS required).
+- Supports two-way node trust via RemoteNode (outgoing) and InboxCredential (incoming).
 
 This documentation fully covers:
 
@@ -291,3 +370,4 @@ This documentation fully covers:
 - How to authenticate
 - Which endpoints support which auth styles
 - How ownership checks are enforced
+- How node-to-node federation authentication works

@@ -4,28 +4,30 @@
 
 # Endpoint
 
-POST /api/authors/{author_serial}/inbox
+POST /api/authors/{author_serial}/inbox/
 
 ---
 
 # Authentication
 
-Required:
-- HTTP Basic Authentication
+Accepts either:
+- A logged-in session user, OR
+- HTTP Basic Authentication matching a valid and enabled `InboxCredential` record
 
-Session authentication is not configured for this endpoint.
+Both are checked by the `get_auth(request)` helper.
+
+If neither condition is met → `401 Unauthorized`.
 
 ---
 
 # Purpose of the Inbox
 
-The Inbox endpoint is designed to support:
+The Inbox endpoint is the core federation delivery mechanism:
 
-- Federated delivery of objects from remote nodes.
-- Receiving entries, likes, comments, and follow requests.
-- ActivityPub-style message delivery.
-
-However, the logic for handling these objects has NOT been implemented.
+- Receives entries, likes, comments, and follow requests from remote nodes.
+- Stores remote content locally for rendering in streams and profiles.
+- Handles follow relationship updates (acceptance, rejection) between nodes.
+- Supports ActivityPub-style object delivery over HTTP POST.
 
 ---
 
@@ -33,9 +35,9 @@ However, the logic for handling these objects has NOT been implemented.
 
 You should use this endpoint when:
 
+- Delivering remote objects (entries, follows, comments, likes) to a local author.
 - Implementing federation between nodes.
-- Delivering remote objects to a local author.
-- Simulating distributed social networking.
+- Notifying a local author that a remote author has followed, commented, or liked.
 
 You should NOT use this endpoint for:
 
@@ -44,7 +46,7 @@ You should NOT use this endpoint for:
 - Sending follow requests locally.
 - Liking posts locally.
 
-Those actions have separate endpoints.
+Those actions have separate local endpoints.
 
 ---
 
@@ -52,7 +54,7 @@ Those actions have separate endpoints.
 
 | Parameter | Type | Example | Purpose |
 |------------|--------|-----------|------------|
-| author_serial | UUID | 550e8400-e29b-41d4-a716-446655440000 | Identifies author receiving the inbox object |
+| author_serial | UUID | 550e8400-e29b-41d4-a716-446655440000 | Identifies the local author receiving the inbox object |
 
 If the author does not exist → 404.
 
@@ -66,84 +68,176 @@ The request MUST include a `type` field.
 |--------|--------|-----------|------------|------------|
 | type | string | "entry" | Yes | Determines how the object is handled |
 
-Currently supported values:
+Supported type values:
 
 | Type Value | Intended Meaning | Current Status |
 |-------------|------------------|----------------|
-| entry | A remote post | 501 Not Implemented |
-| follow | A follow request | 501 Not Implemented |
-| comment | A remote comment | 501 Not Implemented |
-| like | A remote like | 501 Not Implemented |
+| entry | A remote post | Implemented |
+| follow | A follow relationship event | Implemented |
+| comment | A remote comment | Implemented |
+| like | A remote like (entry or comment) | Implemented |
 
-Example Request:
-
-```json
-{
-  "type": "entry"
-}
-```
+If `type` is not one of these values → `400 Bad Request`.
 
 ---
 
-# Behavior
+# Dispatch Behavior
 
-Internal flow (from views implementation):
+Internal flow:
 
-1. Verify author exists.
-2. Verify request contains `type`.
-3. Map type to handler:
-   - post_entry
-   - post_follow
-   - post_comment
-   - post_like
-4. Each handler currently returns:
-   501 Not Implemented
-
-If `type` is not recognized → 400.
+1. Verify author exists (404 if not).
+2. Verify `get_auth(request)` passes (401 if not).
+3. Read `type` from request body (400 if missing or unrecognized).
+4. Dispatch to the appropriate handler:
+   - `post_entry()`
+   - `post_follow()`
+   - `post_comment()`
+   - `post_like()`
 
 ---
 
-# Response Behavior
+# Handler: post_entry
 
-## Valid type but not implemented
+Called when `type == "entry"`.
 
-Response:
+## Purpose
 
-501 Not Implemented
+Receives and stores a remote entry, including its embedded author, comments, and likes.
 
-Empty body.
+## Request Body Fields
+
+The full entry object should be sent in the request body.
+
+| Field | Type | Required | Notes |
+|--------|--------|----------|-------|
+| type | string | Yes | Must be `"entry"` |
+| id | string (URL) | Yes | FQID of the entry |
+| author | object | Yes | Full Author object |
+| title | string | Yes | Entry title |
+| content | string | Yes | Entry body |
+| contentType | string | Yes | MIME type |
+| visibility | string | Yes | `PUBLIC`, `FRIENDS`, or `UNLISTED` |
+| published | datetime | Yes | ISO 8601 timestamp |
+| comments | object | No | Embedded CommentsSerializer object |
+| likes | object | No | Embedded LikesSerializer object |
+
+## Behavior
+
+1. Deserializes the author object (creates ghost user if needed).
+2. Deserializes the entry, linking it to the author.
+3. Deserializes embedded comments and likes if present.
+4. Saves all objects to the local database.
+
+## Ghost Users
+
+If the entry comes from an unauthenticated (anonymous) remote request:
+- A temporary Django user is created with a random username (e.g., `remote_1234567890`).
+- The author is linked to this ghost user.
+- Ghost users never receive real login credentials.
+
+## Response
+
+200 OK on success.
+400 Bad Request if deserialization fails.
 
 ---
 
-## Missing type field
+# Handler: post_follow
 
-Response:
+Called when `type == "follow"`.
 
-400 Bad Request
+## Purpose
+
+Receives a follow relationship event from a remote node.
+
+This covers:
+- A remote author sending a follow request.
+- A remote node accepting or rejecting a follow.
+
+## Request Body Fields
+
+| Field | Type | Required | Notes |
+|--------|--------|----------|-------|
+| type | string | Yes | Must be `"follow"` |
+| actor | object | Yes | Author object of the follow initiator |
+| object | object | Yes | Author object of the follow target |
+| state | string | No | `"ACCEPTED"` or `"REJECTED"` — if absent, treated as a new follow request |
+
+## Behavior
+
+1. Deserializes both actor and target authors.
+2. Creates or updates the local `Follow` record.
+3. If `state == "REJECTED"`, the follow is deleted rather than saved.
+4. Otherwise, the follow status is set based on the `state` field.
+
+## Response
+
+200 OK on success.
+400 Bad Request if deserialization fails or required fields are missing.
 
 ---
 
-## Invalid type value
+# Handler: post_comment
 
-Example:
+Called when `type == "comment"`.
 
-```json
-{
-  "type": "unknown_object"
-}
-```
+## Purpose
 
-Response:
+Receives a comment on an entry and stores it locally.
 
-400 Bad Request
+## Request Body Fields
+
+| Field | Type | Required | Notes |
+|--------|--------|----------|-------|
+| type | string | Yes | Must be `"comment"` |
+| author | object | Yes | Author object of the commenter |
+| entry | string (URL) | Yes | FQID of the entry being commented on |
+| content | string | Yes | Comment text |
+| published | datetime | No | ISO 8601 timestamp |
+| id | string (URL) | No | FQID of the comment |
+
+## Behavior
+
+1. Validates that `type`, `entry`, and `content` are present (400 if missing).
+2. Deserializes the author object.
+3. Deserializes the comment, linking it to the specified entry by FQID.
+4. Saves the comment to the local database.
+
+## Response
+
+200 OK on success.
+400 Bad Request if required fields are missing or deserialization fails.
 
 ---
 
-## Author not found
+# Handler: post_like
 
-Response:
+Called when `type == "like"`.
 
-404 Not Found
+## Purpose
+
+Receives a like on an entry or comment and stores it locally.
+
+## Request Body Fields
+
+| Field | Type | Required | Notes |
+|--------|--------|----------|-------|
+| type | string | Yes | Must be `"like"` |
+| author | object | Yes | Author object of the liker |
+| object | string (URL) | Yes | FQID of the liked object (entry or comment) |
+| published | datetime | No | ISO 8601 timestamp |
+| id | string (URL) | No | FQID of the like |
+
+## Behavior
+
+1. Calls `deserialize_general_like()` which detects whether the target is an entry or a comment by checking the `object` FQID.
+2. Creates either a `Like` or `CommentLike` object accordingly.
+3. Saves the like to the local database.
+
+## Response
+
+200 OK on success.
+400 Bad Request if deserialization fails or required fields are missing.
 
 ---
 
@@ -151,36 +245,75 @@ Response:
 
 | Status | Meaning |
 |--------|----------|
-| 400 | Missing or invalid `type` |
+| 400 | Missing or invalid `type`, or failed deserialization |
+| 401 | Not authenticated (no session, no valid InboxCredential) |
 | 404 | Author not found |
-| 401 | Authentication required |
-| 501 | Feature not implemented |
+| 200 | Object received and stored successfully |
 
 ---
 
-# Why This Endpoint Exists
+# Example Requests
 
-Even though it is not implemented, it exists to:
+## Delivering an Entry
 
-- Satisfy federation architecture requirements.
-- Allow future expansion.
-- Separate inbound object handling from normal CRUD endpoints.
-- Prepare for distributed node communication.
+```json
+{
+  "type": "entry",
+  "id": "http://remote.example.com/api/authors/abc/entries/def",
+  "author": {
+    "type": "author",
+    "fqid": "http://remote.example.com/api/authors/abc",
+    "displayName": "Alice",
+    "host": "http://remote.example.com/",
+    "web": "http://remote.example.com/authors/abc",
+    "github": null,
+    "profileImage": null,
+    "description": "A remote blogger"
+  },
+  "title": "Hello from Remote",
+  "description": "Cross-node entry",
+  "content": "This was posted remotely.",
+  "contentType": "text/plain",
+  "visibility": "PUBLIC",
+  "published": "2025-04-01T10:00:00Z"
+}
+```
 
 ---
 
-# What Is Not Implemented
+## Delivering a Follow Request
 
-The following behaviors are NOT implemented:
+```json
+{
+  "type": "follow",
+  "actor": {
+    "type": "author",
+    "fqid": "http://remote.example.com/api/authors/abc",
+    "displayName": "Alice"
+  },
+  "object": {
+    "type": "author",
+    "fqid": "http://local.example.com/api/authors/xyz",
+    "displayName": "Bob"
+  }
+}
+```
 
-- Storing remote entries
-- Accepting follow requests
-- Creating remote comments
-- Recording remote likes
-- Inbox storage model
-- Deduplication logic
-- Signature verification
-- Activity validation
+---
+
+## Delivering a Like
+
+```json
+{
+  "type": "like",
+  "author": {
+    "type": "author",
+    "fqid": "http://remote.example.com/api/authors/abc",
+    "displayName": "Alice"
+  },
+  "object": "http://local.example.com/api/authors/xyz/entries/123"
+}
+```
 
 ---
 
@@ -188,32 +321,20 @@ The following behaviors are NOT implemented:
 
 Since this endpoint is intended for federation:
 
-- Authentication is required (Basic).
-- No object validation is currently performed.
-- No authorization checks beyond author existence.
-- No schema validation beyond checking `type`.
-
-Future implementation should include:
-
-- Payload validation
-- Signature verification
-- Object schema enforcement
-- Duplicate prevention
-- Permission enforcement
+- Authentication is required (session OR valid InboxCredential).
+- InboxCredentials are managed by the node admin through the Node Management UI.
+- Disabled InboxCredentials are rejected immediately without further checks.
+- Object payload validation is performed during deserialization.
+- No signature verification is performed beyond Basic Auth.
 
 ---
 
 # Design Notes
 
-1. Uses a dispatch table for object types.
-2. Cleanly separated handler methods for each type.
-3. Easily extendable by implementing:
-   - post_entry
-   - post_follow
-   - post_comment
-   - post_like
-
-4. Returns explicit 501 for clarity.
+1. Uses a dispatch table keyed on `type` for clean handler separation.
+2. Each handler is independently extensible.
+3. Deserialization functions return `(object, error_string)` tuples; callers save explicitly.
+4. Ghost users decouple remote content ingestion from local user management.
 
 ---
 
@@ -221,22 +342,22 @@ Future implementation should include:
 
 The Inbox API:
 
-- Is a stub endpoint.
-- Requires Basic authentication.
-- Accepts POST only.
-- Validates only the `type` field.
-- Returns 501 for all supported types.
-- Exists to support future federation features.
+- Is a fully implemented federation delivery endpoint.
+- Accepts `POST` only.
+- Requires session auth OR valid InboxCredential via HTTP Basic.
+- Handles entry, follow, comment, and like objects.
+- Stores all received objects in the local database.
+- Creates ghost users for anonymous remote content.
+- Returns 200 on success, 400 on bad input, 401 on missing auth.
 
 This documentation fully covers:
 
 - When to use
 - How to use
-- Why it exists
-- Why not to use it for local actions
-- Field types
-- Examples
+- Handler behavior per type
+- Field specifications
+- Example payloads
 - Error behavior
-- Implementation details
+- Security model
 
 All strictly aligned with the current codebase.

@@ -65,13 +65,13 @@ def public_profile_view(request, author_serial):
                 # on types of auth conditions and such.
                 update_response = _requests.get(author.fqid, timeout=10)
                 response_json = update_response.json()
-                author.display_name = get_field_from_json(response_json, ["display_name", "displayName"])
-                author.description = get_field_from_json(response_json, ["description"])
-                author.github = get_field_from_json(response_json, ["github"])
-                author.profile_image = get_field_from_json(response_json, ["profile_image", "profileImage"])
+                author.display_name = get_field_from_json(response_json, ["display_name", "displayName"]) or author.display_name
+                author.description = get_field_from_json(response_json, ["description"]) or ""
+                author.github = get_field_from_json(response_json, ["github"]) or ""
+                author.profile_image = get_field_from_json(response_json, ["profile_image", "profileImage"]) or ""
                 author.save()
-            except Exception as exc:
-                print(f"Unable to retrieve updated author information for {author.fqid} {exc.response.text}.")
+            except Exception:
+                pass
     return render(
         request,
         "authors/public_profile.html",

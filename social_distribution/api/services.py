@@ -185,6 +185,11 @@ def deserialize_author(author_json, user):
 
     if not errors:
         author.fqid = format_fqid(author.fqid)
+        # Ensure non-nullable string fields never get None
+        author.github = author.github or ""
+        author.profile_image = author.profile_image or ""
+        author.description = author.description or ""
+        author.display_name = author.display_name or ""
     if not errors and not Author.objects.filter(fqid=author.fqid).exists():
         author.user = user
         author.is_remote = True

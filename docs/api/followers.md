@@ -4,17 +4,19 @@
 
 Serialized via `FollowSerializer`.
 
-Although follow objects are not directly returned in these endpoints because author objects are returned instead, the internal follow structure is:
+The Follow object is used internally and when POSTing follow events to remote inboxes.
 
 | Field | Type | Example | Purpose |
 |--------|--------|-----------|------------|
 | type | string (constant) | "follow" | Identifies object type. |
 | actor | Author object | {Author JSON} | The author initiating the follow. |
-| target | Author object | {Author JSON} | The author being followed. |
+| object | Author object | {Author JSON} | The author being followed. |
+| state | string | "ACCEPTED" | Follow status (`PENDING`, `ACCEPTED`, `REJECTED`). Sent to remote inboxes. |
 
 Important:
-- These endpoints return Author objects, not raw Follow objects.
+- The following and follow_requests endpoints return Author objects, not raw Follow objects.
 - Follow relationships are resolved internally using service functions.
+- Remote follow events use the FollowSerializer shape when delivered via inbox.
 
 ---
 
@@ -24,7 +26,7 @@ Endpoint:
 GET /api/authors/{serial}/following
 
 Authentication:
-Required  
+Required
 Supports:
 - HTTP Basic Authentication
 - Session Authentication
@@ -39,13 +41,14 @@ Must be authenticated as the author identified by `{serial}`.
 Use this endpoint when:
 - Building a "Following" page.
 - Displaying the social graph.
-- Rendering the list of authors this author follows.
+- Rendering the list of authors this author follows (local and remote).
 - Checking follow relationships client-side.
 
 Do NOT use this endpoint:
 - To retrieve followers.
 - To approve follow requests.
 - To check whether a single follow exists.
+- To manage following of a specific author (use FollowingRemoteAPI).
 
 ---
 
@@ -67,7 +70,7 @@ GET /api/authors/550e8400-e29b-41d4-a716-446655440000/following
 
 Returns a JSON array of Author objects.
 
-Each object includes fields such as:
+Each object includes:
 
 | Field | Type | Example | Purpose |
 |--------|--------|-----------|------------|
@@ -97,11 +100,13 @@ Example Response:
 ]
 ```
 
+Remote authors are included in this list alongside local ones.
+
 ---
 
 ## Why This Endpoint Exists
 
-- Allows authors to manage and visualize their social graph.
+- Allows authors to manage and visualize their full social graph.
 - Enables client-side filtering of entries.
 - Supports friend logic through mutual follow relationships.
 
@@ -117,11 +122,11 @@ Example Response:
 
 ---
 
-## Interesting Implementation Notes
+## Implementation Notes
 
 - Strict identity enforcement: you cannot view another author's following list.
 - No pagination is implemented.
-- Only local authors are returned.
+- Includes both local and remote authors who are followed with ACCEPTED status.
 - Ordering depends on database retrieval behavior.
 
 ---
@@ -132,7 +137,7 @@ Endpoint:
 GET /api/authors/{serial}/follow_requests
 
 Authentication:
-Required  
+Required
 Supports:
 - HTTP Basic Authentication
 - Session Authentication
@@ -152,7 +157,7 @@ Use when:
 Do NOT use:
 - To automatically accept requests.
 - To retrieve outgoing requests.
-- To approve or reject requests directly.
+- To approve or reject requests directly (use FollowersAPI).
 
 ---
 
@@ -172,7 +177,7 @@ GET /api/authors/550e8400-e29b-41d4-a716-446655440000/follow_requests
 
 ## Response Structure
 
-Returns a JSON array of Author objects representing users who requested to follow.
+Returns a JSON array of Author objects representing users who requested to follow (status PENDING).
 
 Example Response:
 
@@ -190,6 +195,8 @@ Example Response:
   }
 ]
 ```
+
+Remote follow requests (from remote authors) are included here.
 
 ---
 
@@ -217,7 +224,7 @@ Endpoint:
 GET /api/authors/{author_serial}/liked
 
 Authentication:
-Required  
+Required
 Uses HTTP Basic Authentication.
 
 ---
@@ -287,7 +294,7 @@ Endpoint:
 GET /api/authors/{fqid}/liked
 
 Authentication:
-Required  
+Required
 Supports:
 - HTTP Basic Authentication
 - Session Authentication
@@ -329,6 +336,32 @@ Same general likes wrapper as the local UUID endpoint.
 | GET follow_requests | Required | Yes | No |
 | GET liked by local author UUID | Required | No additional ownership check in view | No |
 | GET liked by author FQID | Required | No additional ownership check in view | No |
+| GET/PUT/DELETE following/{fqid} | Required | Yes (PUT/DELETE) | No |
+| GET/PUT/DELETE followers/{fqid} | Required | Yes (PUT/DELETE) | No |
+
+---
+
+# Federation Behavior for Follow Relationships
+
+When a local author follows a remote author:
+
+1. A `Follow` record is created locally with status `PENDING`.
+2. A serialized Follow object is POSTed to the remote author's inbox.
+3. After successful delivery, the status is updated to `ACCEPTED`.
+4. `RemoteNode` credentials are used for the outgoing request.
+
+When a remote author follows a local author:
+
+1. The remote node POSTs a Follow object to the local inbox.
+2. The InboxAPI creates a local `Follow` record with status `PENDING`.
+3. The local author reviews their follow requests and accepts via `FollowersAPI.put()`.
+4. A Follow notification (with `state: "ACCEPTED"`) is POSTed back to the remote node's inbox.
+
+When a local author unfollows a remote author:
+
+1. The `Follow` record is deleted locally.
+2. A rejection notification is POSTed to the remote author's inbox.
+3. `RemoteNode` credentials are used for the outgoing request.
 
 ---
 
@@ -339,6 +372,7 @@ Same general likes wrapper as the local UUID endpoint.
 3. Separation between following and follow requests improves clarity.
 4. Returning Author objects keeps the API simple.
 5. The liked-content endpoints provide a lightweight aggregated activity view.
+6. Remote follow delivery ensures cross-node consistency.
 
 ---
 
@@ -346,10 +380,11 @@ Same general likes wrapper as the local UUID endpoint.
 
 These endpoints:
 - Enforce identity-based access for following and follow request retrieval.
-- Provide social graph retrieval.
+- Provide social graph retrieval for both local and remote authors.
 - Separate confirmed follows from pending requests.
 - Return serialized Author objects for relationship endpoints.
 - Provide aggregated liked-object retrieval for authors.
-- Support the authentication modes configured in the implementation.
+- Support federation by delivering Follow objects to remote inboxes.
+- Maintain two-way notification for follow acceptance and rejection.
 
 All documentation above is aligned to the uploaded implementation and route definitions.
